@@ -1,0 +1,612 @@
+{% extends 'admin_meet/superadmin-base.html' %}
+{% load static %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <h1 class="h2 fw-bold text-gradient">Super Admin Dashboard</h1>
+            <p class="text-secondary mb-0">Monitor every Institute Admin's subscription plan, end date, trainers, students, live batches, and completed batches.</p>
+        </div>
+        <div class="col-md-4 text-md-end mt-3 mt-md-0">
+            <button class="btn btn-primary btn-sm" data-bs-toggle="modal" data-bs-target="#createAdminModal"
+                    onclick="prepareCreateAdminModal()">
+                <i class="bi bi-person-plus-fill me-1"></i>Create Admin Account
+            </button>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Quick Global Search Bar -->
+    <div class="glass-card mb-4 p-3">
+        <form method="get" action="{% url 'superadmin_search' %}" class="row g-2 align-items-center">
+            <div class="col-md-7">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                    <input type="text" name="q" class="form-control"
+                           placeholder="Search any Trainer, Student, Batch, Course, or Task to view full profile & owning Admin...">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select name="category" class="form-select form-select-sm">
+                    <option value="all">All Records</option>
+                    <option value="trainers">Trainers</option>
+                    <option value="students">Students</option>
+                    <option value="batches">Batches</option>
+                    <option value="courses">Courses</option>
+                    <option value="tasks">Tasks / Assignments</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-sm btn-primary w-100">Search</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Newly Issued Admin Credentials Banner (Ready to Share with Subscriber) -->
+    {% if issued_creds %}
+        <div class="glass-card mb-4 border-success" style="border-left:4px solid var(--success) !important">
+            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                <div>
+                    <h5 class="fw-bold text-success mb-1"><i class="bi bi-key-fill me-2"></i>Institute Admin Credentials Issued</h5>
+                    <p class="text-secondary small mb-0">Copy and share these login credentials with <strong class="text-white">{{ issued_creds.admin_fullname }}</strong>.</p>
+                </div>
+                <button type="button" class="btn btn-sm btn-success" onclick="copyIssuedCreds()">
+                    <i class="bi bi-clipboard-check me-1"></i>Copy Credentials
+                </button>
+            </div>
+            <div id="issued-creds-text" class="bg-dark bg-opacity-75 p-3 rounded border border-secondary small text-white font-monospace">
+Institute Admin Login URL: {{ issued_creds.login_url }}
+Admin Name: {{ issued_creds.admin_fullname }}
+Username: {{ issued_creds.admin_username }}
+Email: {{ issued_creds.admin_email }}
+Password: {{ issued_creds.admin_password }}
+Plan: {{ issued_creds.plan_name }} (₹{{ issued_creds.plan_price }})
+Valid: {{ issued_creds.start_date }} to {{ issued_creds.end_date }}
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- Platform KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Institute Admins</span>
+                <span class="fs-3 fw-bold text-white">{{ total_admins }}</span>
+                <span class="text-success small d-block">{{ active_admins_count }} active</span>
+                {% if deactivated_count %}
+                    <a href="{% url 'superadmin_deactivated_subscriptions' %}" class="small text-danger text-decoration-none d-block">{{ deactivated_count }} deactivated →</a>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Pending Requests</span>
+                <span class="fs-3 fw-bold text-warning">{{ pending_count }}</span>
+                <a href="{% url 'superadmin_subscribers' %}?status=pending" class="small text-info text-decoration-none d-block">Review →</a>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Active Revenue</span>
+                <span class="fs-4 fw-bold text-success d-block mt-1">₹{{ total_revenue }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Total Trainers</span>
+                <span class="fs-3 fw-bold text-primary">{{ total_trainers }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Total Students</span>
+                <span class="fs-3 fw-bold text-info">{{ total_students }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Batches (Live / Done)</span>
+                <span class="fs-3 fw-bold text-white">{{ total_batches }}</span>
+                <span class="small d-block"><span class="text-success">{{ total_live_sessions }} live</span> • <span class="text-secondary">{{ total_completed_batches }} done</span></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pending Reactivation Requests from Deactivated Admins -->
+    {% if pending_reactivations %}
+    <div class="glass-card mb-4 border-danger" style="border-left:4px solid var(--danger) !important">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold mb-0"><i class="bi bi-arrow-clockwise text-warning me-2"></i>Subscription Reactivation Requests ({{ pending_reactivation_count }})</h5>
+                <span class="text-secondary small">Deactivated Institute Admins requesting activation of their existing subscription plan (automatically reactivates their Trainers &amp; Students).</span>
+            </div>
+            <a href="{% url 'superadmin_deactivated_subscriptions' %}" class="btn btn-sm btn-outline-warning">View All Deactivated</a>
+        </div>
+        <div class="table-scroll table-scroll-sm">
+            <table class="table table-dark table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Deactivated Admin</th>
+                        <th>Requested Plan</th>
+                        <th>Note</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for r in pending_reactivations|slice:":5" %}
+                        <tr>
+                            <td>
+                                <a href="{% url 'superadmin_admin_detail' r.admin_profile.admin_id %}" class="fw-bold text-white text-decoration-none d-block">
+                                    {{ r.admin_profile.admin_fullname }}
+                                </a>
+                                <span class="text-secondary small">@{{ r.admin_profile.admin_username }} • Ended {{ r.admin_profile.subscription_end_date|date:"M d, Y"|default:"—" }}</span>
+                                {% if r.ticket_number %}
+                                    <code class="text-info d-block" style="font-size:.75rem">Ticket #{{ r.ticket_number }}</code>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if r.is_free_trial %}
+                                    <span class="badge bg-success">{{ r.get_requested_plan_display }}</span>
+                                    <span class="text-success small d-block">14 Days Free Trial</span>
+                                {% else %}
+                                    <span class="badge bg-primary">{{ r.get_requested_plan_display }}</span>
+                                    <span class="text-info small d-block">₹{{ r.plan_price }}</span>
+                                {% endif %}
+                            </td>
+                            <td class="small text-secondary">{{ r.message|default:"Reactivate existing plan"|truncatechars:60 }}</td>
+                            <td>
+                                <form method="post" action="{% url 'superadmin_approve_reactivation' r.reactivation_id %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="next" value="superadmin_dashboard">
+                                    <input type="hidden" name="requested_plan" value="{{ r.requested_plan }}">
+                                    <button type="submit" class="btn btn-sm btn-success py-1 px-2">
+                                        <i class="bi bi-check-circle-fill me-1"></i>Activate Plan
+                                    </button>
+                                </form>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Pending Subscriber Requests Alert Box -->
+    {% if pending_requests %}
+    <div class="glass-card mb-4 border-warning" style="border-left:4px solid var(--warning) !important">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div>
+                <h5 class="fw-bold mb-0"><i class="bi bi-bell-fill text-warning me-2"></i>New Subscriber Requests ({{ pending_count }})</h5>
+                <span class="text-secondary small">Create an Institute Admin account for a subscriber to generate their credentials.</span>
+            </div>
+            <a href="{% url 'superadmin_subscribers' %}" class="btn btn-sm btn-secondary">View All Requests</a>
+        </div>
+        <div class="table-scroll table-scroll-sm">
+            <table class="table table-dark table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Subscriber</th>
+                        <th>Contact &amp; Location</th>
+                        <th>Purpose</th>
+                        <th>Requested Plan</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for req in pending_requests|slice:":5" %}
+                        <tr>
+                            <td>
+                                <strong class="text-white d-block">{{ req.subscriber_name }}</strong>
+                                {% if req.ticket_number %}
+                                    <code class="text-info d-block" style="font-size:.75rem">Ticket #{{ req.ticket_number }}</code>
+                                {% endif %}
+                                <span class="text-secondary small">{{ req.created_at|date:"M d, Y H:i" }}</span>
+                            </td>
+                            <td class="small">
+                                {{ req.email }}
+                                <span class="text-secondary d-block">{{ req.mobile }} • {{ req.location }}</span>
+                            </td>
+                            <td class="small">
+                                <span class="text-white d-block">{{ req.purpose }}</span>
+                                {% if req.message %}<span class="text-secondary">{{ req.message|truncatechars:50 }}</span>{% endif %}
+                            </td>
+                            <td>
+                                {% if req.is_free_trial %}
+                                    <span class="badge bg-success"><i class="bi bi-gift-fill me-1"></i>{{ req.get_subscription_type_display }}</span>
+                                {% else %}
+                                    <span class="badge bg-primary">{{ req.get_subscription_type_display }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <button type="button" class="btn btn-sm btn-success py-1 px-2"
+                                        data-bs-toggle="modal" data-bs-target="#createAdminModal"
+                                        onclick="prepareCreateAdminModal('{{ req.request_id }}', '{{ req.subscriber_name|escapejs }}', '{{ req.email|escapejs }}', '{{ req.mobile|escapejs }}', '{{ req.location|escapejs }}', '{{ req.subscription_type|escapejs }}')">
+                                    <i class="bi bi-person-check-fill me-1"></i>Create Admin
+                                </button>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Admin-Wise Complete Records Table -->
+    <div class="glass-card">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h4 class="fw-bold mb-0"><i class="bi bi-buildings-fill text-primary me-2"></i>Admin-Wise Subscriptions &amp; Usage Records</h4>
+                <span class="text-secondary small">Subscription plan, expiry date, trainers, students, created batches, live batches, and completed batches per Institute Admin.</span>
+            </div>
+            <div class="status-filter-bar" data-filter-target="superadmin-admins-body">
+                <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="present">Active <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="completed">Expired / Suspended <span class="pill-count">0</span></button>
+            </div>
+        </div>
+
+        {% if admin_stats %}
+            <div class="table-scroll table-scroll-lg">
+                <table class="table table-dark table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Institute Admin</th>
+                            <th>Login Credentials</th>
+                            <th>Contact Information</th>
+                            <th>Subscription Plan</th>
+                            <th>Subscription End Date</th>
+                            <th>Trainers</th>
+                            <th>Students</th>
+                            <th>Batches Created</th>
+                            <th>Live Now</th>
+                            <th>Completed</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="superadmin-admins-body">
+                        {% for row in admin_stats %}
+                            <tr data-filter-status="{% if not row.admin.is_active or row.is_expired %}completed{% else %}present{% endif %}">
+                                <td>
+                                    <a href="{% url 'superadmin_admin_detail' row.admin.admin_id %}" class="fw-bold text-white text-decoration-none d-block">
+                                        {{ row.admin.display_institute_name }}
+                                    </a>
+                                    {% if row.admin.institute_name and row.admin.institute_name != row.admin.admin_fullname %}
+                                        <span class="text-secondary small d-block">{{ row.admin.admin_fullname }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="small" style="min-width:190px">
+                                    <div class="d-flex align-items-center gap-1 mb-1">
+                                        <span class="text-secondary" title="Username"><i class="bi bi-person-badge text-primary me-1"></i></span>
+                                        <code class="text-white">{{ row.admin.admin_username }}</code>
+                                        <button type="button"
+                                                class="btn btn-link btn-sm p-0 ms-1 text-secondary"
+                                                title="Copy username"
+                                                data-copy-val="{{ row.admin.admin_username }}"
+                                                onclick="copyCredValue(this, 'Username')">
+                                            <i class="bi bi-clipboard"></i>
+                                        </button>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-1">
+                                        <span class="text-secondary" title="Password"><i class="bi bi-key-fill text-warning me-1"></i></span>
+                                        {% if row.admin_password_plain %}
+                                            <code class="text-warning cred-pass-val"
+                                                  data-masked="true"
+                                                  data-plain="{{ row.admin_password_plain }}">••••••••</code>
+                                            <button type="button"
+                                                    class="btn btn-link btn-sm p-0 ms-1 text-info"
+                                                    title="Show / Hide password"
+                                                    onclick="toggleCredPassword(this)">
+                                                <i class="bi bi-eye"></i>
+                                            </button>
+                                            <button type="button"
+                                                    class="btn btn-link btn-sm p-0 ms-1 text-secondary"
+                                                    title="Copy password"
+                                                    data-copy-val="{{ row.admin_password_plain }}"
+                                                    onclick="copyCredValue(this, 'Password')">
+                                                <i class="bi bi-clipboard"></i>
+                                            </button>
+                                        {% else %}
+                                            <span class="text-secondary fst-italic">Not saved</span>
+                                            <button type="button"
+                                                    class="btn btn-outline-warning btn-sm py-0 px-1 ms-1"
+                                                    style="font-size:.7rem"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#editAdminModal"
+                                                    onclick="prepareEditAdminModal('{% url 'superadmin_edit_admin' row.admin.admin_id %}', '{{ row.admin.admin_fullname|escapejs }}', '{{ row.admin.institute_name|default:row.admin.admin_fullname|escapejs }}', '{{ row.admin.admin_username|escapejs }}', '{{ row.admin.admin_email|escapejs }}', '{{ row.admin.admin_mobile|escapejs }}', '{{ row.admin.location|escapejs }}', true)">
+                                                Set
+                                            </button>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td class="small">
+                                    <a href="mailto:{{ row.admin.admin_email }}" class="text-white text-decoration-none d-block">
+                                        <i class="bi bi-envelope me-1 text-info"></i>{{ row.admin.admin_email }}
+                                    </a>
+                                    {% if row.admin.admin_mobile %}
+                                        <a href="tel:{{ row.admin.admin_mobile }}" class="text-light text-decoration-none d-block">
+                                            <i class="bi bi-telephone me-1 text-success"></i>{{ row.admin.admin_mobile }}
+                                        </a>
+                                    {% else %}
+                                        <span class="text-secondary d-block"><i class="bi bi-telephone me-1"></i>Not provided</span>
+                                    {% endif %}
+                                    {% if row.admin.location %}
+                                        <span class="text-info d-block"><i class="bi bi-geo-alt me-1"></i>{{ row.admin.location }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge {% if row.is_free_trial %}bg-success{% else %}bg-primary{% endif %} d-inline-block mb-1">{{ row.plan_info.name }}</span>
+                                    <span class="text-white small d-block fw-semibold">{% if row.is_free_trial %}FREE (14 Days){% else %}₹{{ row.admin.subscription_price }}{% endif %}</span>
+                                </td>
+                                <td>
+                                    {% if row.admin.subscription_end_date %}
+                                        <strong class="text-white d-block">{{ row.admin.subscription_end_date|date:"M d, Y" }}</strong>
+                                        {% if row.status_code == 'expired' %}
+                                            <span class="badge bg-danger">Expired</span>
+                                        {% elif row.status_code == 'deactivated' %}
+                                            <span class="badge bg-danger">Deactivated</span>
+                                        {% elif row.status_code == 'pending_approval' %}
+                                            <span class="badge bg-warning text-dark">Pending Approval</span>
+                                        {% else %}
+                                            <span class="badge bg-success bg-opacity-75">Active • {{ row.days_remaining }} day(s) left</span>
+                                        {% endif %}
+                                    {% else %}
+                                        <span class="text-secondary small">No expiry set</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="badge bg-primary">{{ row.trainers_count }}</span></td>
+                                <td><span class="badge bg-info text-dark">{{ row.students_count }}</span></td>
+                                <td>
+                                    <strong class="text-white">{{ row.total_batches }}</strong>
+                                    <span class="text-secondary small d-block">{{ row.ongoing_batches_count }} ongoing</span>
+                                </td>
+                                <td>
+                                    {% if row.live_batches_count > 0 %}
+                                        <span class="badge bg-success"><span class="pulsing-dot me-1" style="background:#fff"></span>{{ row.live_batches_count }} Live</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">0 Live</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <strong class="text-white">{{ row.completed_batches_count }}</strong> <span class="text-secondary small">batches</span>
+                                    <span class="text-secondary small d-block">{{ row.completed_sessions_count }} sessions</span>
+                                </td>
+                                <td>
+                                    <div class="d-flex gap-1">
+                                        <a href="{% url 'superadmin_admin_detail' row.admin.admin_id %}" class="btn btn-sm btn-secondary py-1 px-2">
+                                            Inspect
+                                        </a>
+                                        <button type="button"
+                                                class="btn btn-sm btn-outline-info py-1 px-2"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#editAdminModal"
+                                                onclick="prepareEditAdminModal('{% url 'superadmin_edit_admin' row.admin.admin_id %}', '{{ row.admin.admin_fullname|escapejs }}', '{{ row.admin.institute_name|default:row.admin.admin_fullname|escapejs }}', '{{ row.admin.admin_username|escapejs }}', '{{ row.admin.admin_email|escapejs }}', '{{ row.admin.admin_mobile|escapejs }}', '{{ row.admin.location|escapejs }}')">
+                                            <i class="bi bi-pencil-square"></i>
+                                        </button>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-secondary small mb-0">No Institute Admins created yet. Approve a subscriber request or click "Create Admin Account".</p>
+        {% endif %}
+    </div>
+
+    <!-- Modify Institute Admin Info Modal -->
+    <div class="modal fade" id="editAdminModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content p-0 border-0">
+                <div class="modal-header border-secondary p-4">
+                    <h5 class="modal-title fw-bold text-white"><i class="bi bi-pencil-square text-info me-2"></i>Modify Institute Admin Information</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form id="edit-admin-form" method="post" action="">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="superadmin_dashboard">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Admin Full Name *</label>
+                                <input type="text" id="ea-fullname" name="admin_fullname" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Institute Name</label>
+                                <input type="text" id="ea-institute" name="institute_name" class="form-control">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Login Username *</label>
+                                <input type="text" id="ea-username" name="admin_username" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Email Address *</label>
+                                <input type="email" id="ea-email" name="admin_email" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Mobile Number</label>
+                                <input type="text" id="ea-mobile" name="admin_mobile" class="form-control" placeholder="e.g. 9876543210">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Location / Address</label>
+                                <input type="text" id="ea-location" name="location" class="form-control" placeholder="e.g. Hyderabad, Telangana">
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label text-secondary small">Set / Change Login Password <span class="text-secondary">(optional — leave blank to keep existing)</span></label>
+                                <div class="input-group">
+                                    <input type="text" id="ea-password" name="admin_password" class="form-control" placeholder="Enter new password (min 4 chars) to set or update">
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="generateEditAdminPass()" title="Auto-generate password">
+                                        <i class="bi bi-shuffle me-1"></i>Generate
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary p-4">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-check-circle-fill me-1"></i>Save Changes
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Institute Admin Modal -->
+    <div class="modal fade" id="createAdminModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content p-0 border-0">
+                <div class="modal-header border-secondary p-4">
+                    <h5 class="modal-title fw-bold text-white"><i class="bi bi-person-plus-fill text-success me-2"></i>Create Institute Admin Account</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'superadmin_create_admin' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="superadmin_dashboard">
+                    <input type="hidden" id="ca-request-id" name="request_id" value="">
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Subscriber / Institute Name *</label>
+                                <input type="text" id="ca-fullname" name="admin_fullname" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Admin Email *</label>
+                                <input type="email" id="ca-email" name="admin_email" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Mobile</label>
+                                <input type="text" id="ca-mobile" name="admin_mobile" class="form-control">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Location</label>
+                                <input type="text" id="ca-location" name="location" class="form-control">
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label text-secondary small">Login Username *</label>
+                                <input type="text" id="ca-username" name="admin_username" class="form-control" placeholder="e.g. rajesh_admin" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label text-secondary small">Login Password *</label>
+                                <div class="input-group">
+                                    <input type="text" id="ca-password" name="admin_password" class="form-control" required>
+                                    <button type="button" class="btn btn-secondary btn-sm" onclick="generateAdminPass()" title="Auto-generate password">
+                                        <i class="bi bi-shuffle"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label text-secondary small">Subscription Plan *</label>
+                                <select id="ca-plan" name="subscription_plan" class="form-select" required>
+                                    {% for plan in plans %}
+                                    <option value="{{ plan.code }}">{{ plan.select_option_label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary p-4">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Create Admin &amp; Issue Credentials</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function generateAdminPass() {
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#';
+    var out = '';
+    for (var i = 0; i < 10; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+    document.getElementById('ca-password').value = out;
+}
+
+function prepareCreateAdminModal(reqId, name, email, mobile, location, plan) {
+    document.getElementById('ca-request-id').value = reqId || '';
+    document.getElementById('ca-fullname').value = name || '';
+    document.getElementById('ca-email').value = email || '';
+    document.getElementById('ca-mobile').value = mobile || '';
+    document.getElementById('ca-location').value = location || '';
+    document.getElementById('ca-plan').value = plan || 'monthly';
+    var suggestedUser = (name || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 18);
+    document.getElementById('ca-username').value = suggestedUser ? (suggestedUser + '_admin') : '';
+    generateAdminPass();
+}
+
+function prepareEditAdminModal(actionUrl, fullname, instituteName, username, email, mobile, location, focusPassword) {
+    var form = document.getElementById('edit-admin-form');
+    if (form) form.action = actionUrl;
+    document.getElementById('ea-fullname').value = fullname || '';
+    document.getElementById('ea-institute').value = instituteName || '';
+    document.getElementById('ea-username').value = username || '';
+    document.getElementById('ea-email').value = email || '';
+    document.getElementById('ea-mobile').value = mobile || '';
+    document.getElementById('ea-location').value = location || '';
+    var passEl = document.getElementById('ea-password');
+    if (passEl) {
+        passEl.value = '';
+        if (focusPassword) {
+            setTimeout(function () { passEl.focus(); }, 250);
+        }
+    }
+}
+
+function generateEditAdminPass() {
+    var chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789@#';
+    var out = '';
+    for (var i = 0; i < 10; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+    var passEl = document.getElementById('ea-password');
+    if (passEl) passEl.value = out;
+}
+
+function toggleCredPassword(btn) {
+    var container = btn.parentElement;
+    if (!container) return;
+    var codeEl = container.querySelector('.cred-pass-val');
+    var iconEl = btn.querySelector('i');
+    if (!codeEl) return;
+    var isMasked = codeEl.getAttribute('data-masked') !== 'false';
+    if (isMasked) {
+        codeEl.textContent = codeEl.getAttribute('data-plain') || '';
+        codeEl.setAttribute('data-masked', 'false');
+        if (iconEl) iconEl.className = 'bi bi-eye-slash';
+    } else {
+        codeEl.textContent = '••••••••';
+        codeEl.setAttribute('data-masked', 'true');
+        if (iconEl) iconEl.className = 'bi bi-eye';
+    }
+}
+
+function copyCredValue(btn, label) {
+    var val = btn.getAttribute('data-copy-val') || '';
+    if (!val) return;
+    navigator.clipboard.writeText(val).then(function () {
+        if (window.LMS && LMS.toast) LMS.toast(label + ' copied to clipboard!', 'success');
+    });
+}
+
+function copyIssuedCreds() {
+    var el = document.getElementById('issued-creds-text');
+    if (!el) return;
+    navigator.clipboard.writeText(el.innerText.trim()).then(function () {
+        if (window.LMS && LMS.toast) LMS.toast('Admin credentials copied to clipboard!', 'success');
+    });
+}
+</script>
+{% endblock %}

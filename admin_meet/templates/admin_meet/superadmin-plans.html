@@ -1,0 +1,332 @@
+{% extends 'admin_meet/superadmin-base.html' %}
+
+{% block title %}Subscription Plans | Super Admin{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+        <div>
+            <h1 class="h2 fw-bold text-gradient mb-1"><i class="bi bi-gem text-warning me-2"></i>Dynamic Subscription Plans</h1>
+            <p class="text-secondary small mb-0">Manage <code>SubscriptionPlan</code> slots and their One-to-One <code>SubscriptionPlanDetails</code>. Any change updates the Public Portal &amp; Admin Subscription pages immediately.</p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'portal_home' %}#subscription-plans" target="_blank" class="btn btn-sm btn-outline-info">
+                <i class="bi bi-box-arrow-up-right me-1"></i>Preview on Portal
+            </a>
+            <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#createPlanModal">
+                <i class="bi bi-plus-circle-fill me-1"></i>Add Subscription Plan
+            </button>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Live Portal Plan Cards (from DB) -->
+    <div class="row g-4 mb-4">
+        {% for p in plan_records %}
+        <div class="col-md-6 col-xl-3">
+            <div class="glass-card h-100 d-flex flex-column justify-content-between p-4 position-relative" {% if not p.is_active %}style="opacity:0.6;border:1px dashed rgba(239,68,68,0.6);"{% elif p.details and p.details.accent_theme == 'success' %}style="border: 2px solid rgba(16,185,129,0.75); background: rgba(16,185,129,0.06);"{% elif p.details and p.details.accent_theme == 'primary' %}style="border-color: rgba(37,99,235,0.65); box-shadow: 0 0 24px rgba(37,99,235,0.18);"{% elif p.details and p.details.accent_theme == 'purple' %}style="border-color: rgba(139,92,246,0.55);"{% endif %}>
+                <div>
+                    <div class="d-flex justify-content-between align-items-center mb-2 gap-1 flex-wrap">
+                        <span class="badge {% if p.is_active %}bg-success{% else %}bg-danger{% endif %}">{% if p.is_active %}Active{% else %}Hidden{% endif %}</span>
+                        <code class="text-info small">#{{ p.display_order }} &bull; {{ p.code }}</code>
+                    </div>
+                    <div class="small text-warning fw-semibold mb-1">{{ p.name }}</div>
+
+                    {% if p.details %}
+                        <div class="d-flex justify-content-between align-items-center mb-2 gap-1 flex-wrap">
+                            <span class="badge bg-dark border border-secondary text-light">{{ p.details.badge_text|default:p.name }}</span>
+                            <span class="text-info small">{{ p.details.effective_duration_label }}</span>
+                        </div>
+                        <h4 class="fw-bold text-white mb-1">{{ p.details.title }}</h4>
+                        <div class="my-2">
+                            <span class="h3 fw-bold {% if p.details.accent_theme == 'success' %}text-success{% else %}text-gradient{% endif %}">{{ p.details.formatted_price }}</span>
+                            <span class="text-secondary small">{{ p.details.billing_period_label }}</span>
+                        </div>
+                        <ul class="list-unstyled text-secondary small mb-3 d-flex flex-column gap-1">
+                            {% for feat in p.details.features %}
+                            <li><i class="bi bi-check-circle-fill text-success me-1"></i>{{ feat }}</li>
+                            {% empty %}
+                            <li class="text-muted fst-italic">No features added yet.</li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <div class="alert alert-warning py-2 px-2 small my-3 mb-3">
+                            <i class="bi bi-exclamation-triangle me-1"></i>No <strong>SubscriptionPlanDetails</strong> linked yet. Click Edit Details to configure.
+                        </div>
+                    {% endif %}
+                </div>
+
+                <div class="d-flex gap-2 mt-2">
+                    <button type="button" class="btn btn-sm btn-outline-info flex-grow-1 edit-plan-details-btn" data-bs-toggle="modal" data-bs-target="#editPlanDetailsModal" data-action="{% url 'superadmin_save_subscription_plan_details' p.plan_id %}" data-plan-name="{{ p.name }}" data-plan-code="{{ p.code }}" data-order="{{ p.display_order }}" data-is-ft="{% if p.is_free_trial %}1{% else %}0{% endif %}" data-title="{% if p.details %}{{ p.details.title }}{% endif %}" data-badge="{% if p.details %}{{ p.details.badge_text }}{% endif %}" data-badge-icon="{% if p.details %}{{ p.details.badge_icon }}{% endif %}" data-price="{% if p.details %}{{ p.details.price }}{% else %}0{% endif %}" data-currency="{% if p.details %}{{ p.details.currency_symbol }}{% else %}₹{% endif %}" data-period="{% if p.details %}{{ p.details.billing_period_label }}{% else %}/ month{% endif %}" data-days="{% if p.details %}{{ p.details.duration_days }}{% else %}30{% endif %}" data-days-label="{% if p.details %}{{ p.details.duration_label }}{% endif %}" data-features="{% if p.details %}{{ p.details.features_text }}{% endif %}" data-btn-text="{% if p.details %}{{ p.details.button_text }}{% endif %}" data-btn-icon="{% if p.details %}{{ p.details.button_icon }}{% else %}bi-bag-check{% endif %}" data-theme="{% if p.details %}{{ p.details.accent_theme }}{% else %}secondary{% endif %}" data-popular="{% if p.details and p.details.is_popular %}1{% else %}0{% endif %}">
+                        <i class="bi bi-pencil-square me-1"></i>Edit Details
+                    </button>
+                    <form method="post" action="{% url 'superadmin_toggle_subscription_plan' p.plan_id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-sm {% if p.is_active %}btn-outline-danger{% else %}btn-outline-success{% endif %}" title="{% if p.is_active %}Hide from Portal{% else %}Show on Portal{% endif %}">
+                            <i class="bi {% if p.is_active %}bi-eye-slash{% else %}bi-eye{% endif %}"></i>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+        {% empty %}
+        <div class="col-12">
+            <div class="glass-card text-center py-4 text-secondary">No subscription plans configured yet.</div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <!-- Summary Table -->
+    <div class="glass-card">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h5 class="fw-bold text-white mb-0"><i class="bi bi-table text-info me-2"></i>Subscription Plans &amp; One-to-One Details Directory</h5>
+            <span class="badge bg-secondary">{{ plan_records|length }} Plan(s)</span>
+        </div>
+        <div class="table-responsive">
+            <table class="table table-dark table-hover align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th>Order</th>
+                        <th>Plan Slot (SubscriptionPlan)</th>
+                        <th>Code</th>
+                        <th>Portal Title (Details)</th>
+                        <th>Price &amp; Validity</th>
+                        <th>Features</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for p in plan_records %}
+                    <tr>
+                        <td>{{ p.display_order }}</td>
+                        <td class="fw-semibold text-white">
+                            {{ p.name }}
+                            {% if p.is_free_trial %}<span class="badge bg-success ms-1">Trial</span>{% endif %}
+                        </td>
+                        <td><code class="text-info">{{ p.code }}</code></td>
+                        <td>{% if p.details %}{{ p.details.title }} <span class="text-secondary d-block">{{ p.details.badge_text }}</span>{% else %}<span class="text-warning">Unconfigured</span>{% endif %}</td>
+                        <td>{% if p.details %}<strong class="text-warning">{{ p.details.formatted_price }}</strong> <span class="text-secondary">{{ p.details.billing_period_label }} ({{ p.details.duration_days }}d)</span>{% else %}&mdash;{% endif %}</td>
+                        <td>{% if p.details %}{{ p.details.features|length }} item(s){% else %}0{% endif %}</td>
+                        <td>{% if p.is_active %}<span class="badge bg-success">Visible on Portal</span>{% else %}<span class="badge bg-danger">Hidden</span>{% endif %}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Create Subscription Plan Modal -->
+    <div class="modal fade" id="createPlanModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <form method="post" action="{% url 'superadmin_create_subscription_plan' %}" class="modal-content bg-dark text-white border border-secondary">
+                {% csrf_token %}
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-plus-circle-fill text-primary me-2"></i>Add Subscription Plan &amp; Details</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Plan Name (SubscriptionPlan) *</label>
+                        <input type="text" name="name" class="form-control form-control-sm" placeholder="e.g. Plan 4" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Unique Code *</label>
+                        <input type="text" name="code" class="form-control form-control-sm" placeholder="e.g. quarterly" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Display Order</label>
+                        <input type="number" name="display_order" class="form-control form-control-sm" value="{{ plan_records|length|add:1 }}" min="0">
+                    </div>
+                    <div class="col-12"><hr class="border-secondary my-1"><small class="text-info fw-semibold">One-to-One Subscription Plan Details (Portal Card)</small></div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Portal Display Title *</label>
+                        <input type="text" name="title" class="form-control form-control-sm" placeholder="e.g. Quarterly Plan" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Badge Text</label>
+                        <input type="text" name="badge_text" class="form-control form-control-sm" placeholder="e.g. Plan 4 • Starter">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Price *</label>
+                        <input type="number" name="price" class="form-control form-control-sm" value="3499" min="0" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Currency</label>
+                        <input type="text" name="currency_symbol" class="form-control form-control-sm" value="₹">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Duration (Days) *</label>
+                        <input type="number" name="duration_days" class="form-control form-control-sm" value="90" min="1" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Duration Label</label>
+                        <input type="text" name="duration_label" class="form-control form-control-sm" placeholder="e.g. 90 Days">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Billing Period Label</label>
+                        <input type="text" name="billing_period_label" class="form-control form-control-sm" placeholder="e.g. / 3 months">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Button Text</label>
+                        <input type="text" name="button_text" class="form-control form-control-sm" placeholder="e.g. Subscribe Quarterly (₹3,499)">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Card Theme</label>
+                        <select name="accent_theme" class="form-select form-select-sm">
+                            {% for code, label in accent_choices %}
+                            <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-secondary">Features (one bullet per line)</label>
+                        <textarea name="features" rows="4" class="form-control form-control-sm" placeholder="Dedicated Institute Admin Panel&#10;Unlimited Batches, Trainers &amp; Students&#10;Live WebRTC Video &amp; Screen Share"></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="is_free_trial" value="1" id="create_is_ft">
+                            <label class="form-check-label small text-secondary" for="create_is_ft">Mark as Free Trial Plan</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="is_popular" value="1" id="create_is_pop">
+                            <label class="form-check-label small text-secondary" for="create_is_pop">Highlight as Most Popular</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary fw-semibold">Save Subscription Plan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Plan Details Modal -->
+    <div class="modal fade" id="editPlanDetailsModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered">
+            <form method="post" id="editPlanDetailsForm" class="modal-content bg-dark text-white border border-secondary">
+                {% csrf_token %}
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-info me-2"></i>Edit Plan Details (<span id="ep_code_label" class="text-warning"></span>)</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Plan Slot Name (SubscriptionPlan)</label>
+                        <input type="text" name="plan_name" id="ep_plan_name" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Display Order</label>
+                        <input type="number" name="display_order" id="ep_order" class="form-control form-control-sm" min="0">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Card Theme</label>
+                        <select name="accent_theme" id="ep_theme" class="form-select form-select-sm">
+                            {% for code, label in accent_choices %}
+                            <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Portal Display Title *</label>
+                        <input type="text" name="title" id="ep_title" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Badge Text</label>
+                        <input type="text" name="badge_text" id="ep_badge" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-2">
+                        <label class="form-label small text-secondary">Badge Icon</label>
+                        <input type="text" name="badge_icon" id="ep_badge_icon" class="form-control form-control-sm" placeholder="bi-gift-fill">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Price *</label>
+                        <input type="number" name="price" id="ep_price" class="form-control form-control-sm" min="0" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Currency</label>
+                        <input type="text" name="currency_symbol" id="ep_currency" class="form-control form-control-sm" value="₹">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Duration (Days) *</label>
+                        <input type="number" name="duration_days" id="ep_days" class="form-control form-control-sm" min="1" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Duration Label</label>
+                        <input type="text" name="duration_label" id="ep_days_label" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Billing Period Label</label>
+                        <input type="text" name="billing_period_label" id="ep_period" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small text-secondary">CTA Button Text</label>
+                        <input type="text" name="button_text" id="ep_btn_text" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Button Icon</label>
+                        <input type="text" name="button_icon" id="ep_btn_icon" class="form-control form-control-sm">
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small text-secondary">Features (one bullet per line)</label>
+                        <textarea name="features" id="ep_features" rows="4" class="form-control form-control-sm"></textarea>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="is_free_trial" value="1" id="ep_is_ft">
+                            <label class="form-check-label small text-secondary" for="ep_is_ft">Free Trial Plan</label>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="is_popular" value="1" id="ep_is_pop">
+                            <label class="form-check-label small text-secondary" for="ep_is_pop">Most Popular</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-info text-dark fw-semibold">Update Plan Details</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.edit-plan-details-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        document.getElementById('editPlanDetailsForm').action = this.dataset.action;
+        document.getElementById('ep_code_label').textContent = this.dataset.planCode || '';
+        document.getElementById('ep_plan_name').value = this.dataset.planName || '';
+        document.getElementById('ep_order').value = this.dataset.order || '0';
+        document.getElementById('ep_title').value = this.dataset.title || '';
+        document.getElementById('ep_badge').value = this.dataset.badge || '';
+        document.getElementById('ep_badge_icon').value = this.dataset.badgeIcon || '';
+        document.getElementById('ep_price').value = this.dataset.price || '0';
+        document.getElementById('ep_currency').value = this.dataset.currency || '₹';
+        document.getElementById('ep_period').value = this.dataset.period || '';
+        document.getElementById('ep_days').value = this.dataset.days || '30';
+        document.getElementById('ep_days_label').value = this.dataset.daysLabel || '';
+        document.getElementById('ep_features').value = this.dataset.features || '';
+        document.getElementById('ep_btn_text').value = this.dataset.btnText || '';
+        document.getElementById('ep_btn_icon').value = this.dataset.btnIcon || 'bi-bag-check';
+        document.getElementById('ep_theme').value = this.dataset.theme || 'secondary';
+        document.getElementById('ep_is_ft').checked = this.dataset.isFt === '1';
+        document.getElementById('ep_is_pop').checked = this.dataset.popular === '1';
+    });
+});
+</script>
+{% endblock %}

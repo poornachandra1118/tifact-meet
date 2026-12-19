@@ -1,0 +1,770 @@
+{% extends 'admin_meet/Base.html' %}
+{% load static %}
+
+{% block title %}
+{% if selected_emp %}{{ selected_emp.full_name }} — {% endif %}Manage Employees | Institute Admin
+{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <!-- Top Header + Searchable Employee Dropdown Selector -->
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+        <div>
+            <a href="{% url 'admin_panel_employees' %}"
+                class="text-secondary small text-decoration-none d-inline-block mb-1">
+                <i class="bi bi-arrow-left me-1"></i>Back to Employee Directory
+            </a>
+            <h1 class="h2 fw-bold text-gradient mb-1"><i class="bi bi-person-workspace me-2"></i>Employee Management
+                Console</h1>
+            <p class="text-secondary mb-0">Select any employee below to view and manage personal info, performance,
+                tasks, projects, work history, and activities.</p>
+        </div>
+        
+        <!-- Employee Selector Dropdown (Searchable automatically when > 5 employees) -->
+        {% if all_employees %}
+        <div class="dropdown" style="min-width:290px">
+            <button
+                class="btn btn-dark border border-info border-opacity-50 w-100 d-flex justify-content-between align-items-center py-2 px-3 dropdown-toggle"
+                type="button" id="employeeSelectorBtn" data-bs-toggle="dropdown" data-bs-auto-close="outside"
+                aria-expanded="false">
+                <span class="text-truncate text-start">
+                    <small class="text-secondary d-block" style="font-size:.68rem">Selected Employee ({{ all_employees|length }} total)</small>
+                    <strong class="text-white">{% if selected_emp %}{{ selected_emp.full_name }} (@{{ selected_emp.username }}){% else %}Select Employee{% endif %}</strong>
+                </span>
+            </button>
+            <div class="dropdown-menu dropdown-menu-dark dropdown-menu-end w-100 p-2 border border-secondary shadow-lg"
+                aria-labelledby="employeeSelectorBtn" style="min-width:310px">
+                {% if show_dropdown_search %}
+                <div class="mb-2 px-1">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-dark border-secondary text-info"><i
+                                class="bi bi-search"></i></span>
+                        <input type="text" id="empDropdownSearch"
+                            class="form-control bg-dark text-white border-secondary"
+                            placeholder="Filter employee name, username, role..." autocomplete="off">
+                    </div>
+                </div>
+                {% endif %}
+                <div id="empDropdownList" style="max-height:280px;overflow-y:auto">
+                    {% for e in all_employees %}
+                    <a href="{% url 'admin_panel_employee_manage' %}?employee_id={{ e.employee_id }}&tab={{ active_tab }}"
+                        class="dropdown-item rounded py-2 px-2 d-flex justify-content-between align-items-center emp-dropdown-opt {% if selected_emp and selected_emp.employee_id == e.employee_id %}active bg-primary{% endif %}"
+                        data-search="{{ e.full_name|lower }} {{ e.username|lower }} {{ e.designation|lower }} {{ e.branch__branch_name|default:''|lower }}">
+                        <div class="min-w-0 me-2">
+                            <div class="fw-semibold text-truncate">{{ e.full_name }}</div>
+                            <small class="text-secondary d-block text-truncate">@{{ e.username }} &bull; {{ e.branch__branch_name|default:"Unassigned" }}</small>
+                        </div>
+                        <span
+                            class="badge {% if e.designation == 'branch_manager' %}bg-warning text-dark{% elif e.designation == 'trainer' %}bg-info text-dark{% else %}bg-secondary{% endif %}"
+                            style="font-size:.66rem">{{ e.designation|title }}</span>
+                    </a>
+                    {% endfor %}
+                </div>
+                <div id="empDropdownEmpty" class="text-secondary small text-center py-2 d-none">No matching employees
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small"
+        role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% if selected_emp and emp_data %}
+    <!-- Selected Employee Profile Banner -->
+    <div class="glass-card mb-4 p-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+            <div class="d-flex align-items-center gap-3">
+                <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold fs-4 text-white"
+                    style="width:56px;height:56px;background:linear-gradient(135deg,#6366f1,#06b6d4)">
+                    {{ selected_emp.full_name|slice:":1"|upper }}
+                </div>
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <h4 class="fw-bold text-white mb-0">{{ selected_emp.full_name }}</h4>
+                        <span
+                            class="badge {% if selected_emp.designation == 'branch_manager' %}bg-warning text-dark{% elif selected_emp.designation == 'trainer' %}bg-primary{% else %}bg-info text-dark{% endif %}">{{ selected_emp.get_designation_display }}</span>
+                        {% if selected_emp.is_active %}<span class="badge bg-success">Active</span>{% else %}<span
+                            class="badge bg-danger">Inactive</span>{% endif %}
+                    </div>
+                    <div class="text-secondary small mt-1">
+                        <code>@{{ selected_emp.username }}</code> &bull; {{ selected_emp.email }}
+                        {% if selected_emp.mobile %} &bull; {{ selected_emp.mobile }}{% endif %}
+                        &bull; Branch: <strong class="text-info">{{ selected_emp.branch.branch_name|default:"Unassigned" }}</strong>
+                        &bull; Joined: <strong class="text-white">{{ selected_emp.display_join_date|date:"M d, Y"|default:"—" }}</strong>
+                    </div>
+                </div>
+            </div>
+            <div class="d-flex gap-2 flex-wrap">
+                <form method="post" action="{% url 'admin_panel_employee_manage' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="employee_id" value="{{ selected_emp.employee_id }}">
+                    <input type="hidden" name="action" value="toggle_status">
+                    {% if selected_emp.is_active %}
+                    <button type="submit" class="btn btn-sm btn-outline-warning">
+                        <i class="bi bi-person-slash me-1"></i>Deactivate
+                    </button>
+                    {% else %}
+                    <button type="submit" class="btn btn-sm btn-success">
+                        <i class="bi bi-person-check me-1"></i>Activate
+                    </button>
+                    {% endif %}
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3 Employee 360 KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Performance Rating</span>
+                <span class="fs-3 fw-bold text-warning">{{ emp_data.review_stats.avg_rating }}/5</span>
+                <small class="text-secondary d-block">{{ emp_data.review_stats.total }} review(s)</small>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Tasks &amp; Projects</span>
+                <span class="fs-3 fw-bold text-primary">{{ emp_data.task_stats.completed }}/{{ emp_data.task_stats.total }}</span>
+                <small class="text-secondary d-block">{{ emp_data.task_stats.projects }} project(s)</small>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="glass-card h-100 p-3">
+                {% if emp_data.trainer_module %}
+                <span class="text-secondary small d-block">Batches / Students</span>
+                <span class="fs-3 fw-bold text-success">{{ emp_data.trainer_module.batches|length }} / {{ emp_data.trainer_module.trained_students }}</span>
+                <small class="text-secondary d-block">{{ emp_data.trainer_module.sessions_conducted }} sessions</small>
+                {% elif emp_data.branch_manager_module %}
+                <span class="text-secondary small d-block">Branch Impact</span>
+                <span class="fs-3 fw-bold text-success">{{ emp_data.branch_manager_module.kpis.total_students }}
+                    St</span>
+                <small class="text-secondary d-block">{{ emp_data.branch_manager_module.kpis.total_batches }}
+                    batches</small>
+                {% else %}
+                <span class="text-secondary small d-block">Activities Logged</span>
+                <span class="fs-3 fw-bold text-white">{{ emp_data.activity_feed|length }}</span>
+                <small class="text-secondary d-block">{{ emp_data.work_history|length }} milestones</small>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <ul class="nav nav-pills mb-4 gap-2 flex-wrap" id="empManageTabs" role="tablist">
+        <li class="nav-item"><a
+                class="nav-link {% if active_tab == 'overview' %}active{% else %}bg-dark text-light border border-secondary{% endif %} py-1 px-3 small"
+                href="?employee_id={{ selected_emp.employee_id }}&tab=overview"><i
+                    class="bi bi-person-vcard me-1"></i>Personal &amp; Overview</a></li>
+        <li class="nav-item"><a
+                class="nav-link {% if active_tab == 'performance' %}active{% else %}bg-dark text-light border border-secondary{% endif %} py-1 px-3 small"
+                href="?employee_id={{ selected_emp.employee_id }}&tab=performance"><i
+                    class="bi bi-graph-up-arrow me-1"></i>Performance ({{ emp_data.review_stats.total }})</a></li>
+        <li class="nav-item"><a
+                class="nav-link {% if active_tab == 'tasks' %}active{% else %}bg-dark text-light border border-secondary{% endif %} py-1 px-3 small"
+                href="?employee_id={{ selected_emp.employee_id }}&tab=tasks"><i class="bi bi-kanban me-1"></i>Tasks
+                &amp; Projects ({{ emp_data.task_stats.total }})</a></li>
+        <li class="nav-item"><a
+                class="nav-link {% if active_tab == 'history' %}active{% else %}bg-dark text-light border border-secondary{% endif %} py-1 px-3 small"
+                href="?employee_id={{ selected_emp.employee_id }}&tab=history"><i
+                    class="bi bi-clock-history me-1"></i>Work History &amp; Activities</a></li>
+    </ul>
+
+    <!-- TAB 1: PERSONAL INFO & OVERVIEW -->
+    {% if active_tab == 'overview' %}
+    <div class="row g-4">
+        <div class="col-lg-7">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-person-lines-fill text-info me-2"></i>Personal &amp; Employment
+                    Details</h5>
+                <form method="post" action="{% url 'admin_panel_employee_manage' %}" class="row g-3">
+                    {% csrf_token %}
+                    <input type="hidden" name="employee_id" value="{{ selected_emp.employee_id }}">
+                    <input type="hidden" name="action" value="update_profile">
+                    <input type="hidden" name="active_tab" value="overview">
+
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Full Name *</label>
+                        <input type="text" name="full_name" value="{{ selected_emp.full_name }}"
+                            class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Email *</label>
+                        <input type="email" name="email" value="{{ selected_emp.email }}"
+                            class="form-control form-control-sm" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Mobile</label>
+                        <input type="text" name="mobile" value="{{ selected_emp.mobile }}"
+                            class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Designation</label>
+                        <select name="designation" class="form-select form-select-sm">
+                            {% for code, label in designation_choices %}
+                            {% if selected_emp.designation == code %}
+                            <option value="{{ code }}" selected>{{ label }}</option>
+                            {% else %}
+                            <option value="{{ code }}">{{ label }}</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Department</label>
+                        <input type="text" name="department" value="{{ selected_emp.department }}"
+                            class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Assigned Branch</label>
+                        <select name="branch_id" class="form-select form-select-sm">
+                            <option value="">— Unassigned —</option>
+                            {% for br in branches %}
+                            {% if selected_emp.branch_id == br.branch_id %}
+                            <option value="{{ br.branch_id }}" selected>{{ br.branch_name }} ({{ br.branch_code }})
+                            </option>
+                            {% else %}
+                            <option value="{{ br.branch_id }}">{{ br.branch_name }} ({{ br.branch_code }})</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Join Date</label>
+                        <input type="date" name="join_date"
+                            value="{{ selected_emp.display_join_date|date:'Y-m-d'|default:'' }}"
+                            class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small text-secondary">Skills (comma separated)</label>
+                        <input type="text" name="skills" value="{{ selected_emp.skills|join:', ' }}"
+                            class="form-control form-control-sm" placeholder="Python, Django, Management">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Exp (Yrs)</label>
+                        <input type="number" min="0" name="experience" value="{{ selected_emp.experience|default:0 }}"
+                            class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Qualification</label>
+                        <input type="text" name="qualification" value="{{ selected_emp.qualification }}"
+                            class="form-control form-control-sm">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Login Username</label>
+                        <input type="text" value="{{ selected_emp.username }}"
+                            class="form-control form-control-sm bg-dark text-info" readonly>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Reset Password (optional)</label>
+                        <input type="password" name="password" class="form-control form-control-sm"
+                            placeholder="Leave blank to keep current password">
+                    </div>
+                    <div class="col-12 d-flex justify-content-between align-items-center pt-1 flex-wrap gap-2">
+                        <div class="small text-secondary">
+                            Stored Password:
+                            {% if selected_emp.decrypted_password %}
+                            <code class="text-warning" id="profilePwText"
+                                data-raw="{{ selected_emp.decrypted_password }}"
+                                data-shown="0">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</code>
+                            <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-info" id="toggleProfilePw"><i
+                                    class="bi bi-eye"></i></button>
+                            {% else %}
+                            <span class="fst-italic">Set above to store reference</span>
+                            {% endif %}
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-primary px-4"><i class="bi bi-save me-1"></i>Save
+                            Profile Updates</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <!-- Right Column: Cross-Module Role Details (Trainer / Branch Manager / Skills) -->
+        <div class="col-lg-5 d-flex flex-column gap-4">
+            {% if emp_data.trainer_module %}
+            <div class="glass-card">
+                <h5 class="fw-bold mb-3"><i class="bi bi-easel2-fill text-primary me-2"></i>Trainer LMS Overview</h5>
+                <div class="row g-2 mb-3 text-center">
+                    <div class="col-4">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small
+                                class="text-secondary d-block">Ongoing</small><strong class="text-success fs-5">{{ emp_data.trainer_module.ongoing_batches }}</strong></div>
+                    </div>
+                    <div class="col-4">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small
+                                class="text-secondary d-block">Completed</small><strong class="text-info fs-5">{{ emp_data.trainer_module.completed_batches }}</strong></div>
+                    </div>
+                    <div class="col-4">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small class="text-secondary d-block">Avg
+                                Att.</small><strong class="text-warning fs-5">{{ emp_data.trainer_module.avg_student_attendance }}%</strong></div>
+                    </div>
+                </div>
+                <div class="mb-2 small">
+                    <strong class="text-success d-block mb-1">Available Free Slots:</strong>
+                    {% for slot in emp_data.trainer_module.free_slots %}
+                    <span
+                        class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 me-1 mb-1">{{ slot }}</span>
+                    {% empty %}<span class="text-secondary">Fully booked</span>{% endfor %}
+                </div>
+                <strong class="text-secondary small d-block mb-1">Assigned Batches ({{ emp_data.trainer_module.batches|length }}):</strong>
+                <div style="max-height:170px;overflow-y:auto" class="d-flex flex-column gap-1">
+                    {% for b in emp_data.trainer_module.batches %}
+                    <a href="{% url 'admin_panel_batch_detail' b.batch_id %}"
+                        class="d-flex justify-content-between align-items-center bg-dark bg-opacity-50 px-2 py-1 rounded text-decoration-none small border border-secondary border-opacity-25">
+                        <span class="text-white fw-semibold text-truncate">{{ b.batch_title }}</span>
+                        <span class="text-info text-nowrap ms-2">{{ b.total_strength }} st &bull; {{ b.batch_status }}</span>
+                    </a>
+                    {% empty %}<p class="text-secondary small mb-0">No batches assigned yet.</p>{% endfor %}
+                </div>
+            </div>
+            {% endif %}
+
+            {% if emp_data.branch_manager_module %}
+            <div class="glass-card">
+                <h5 class="fw-bold mb-3"><i class="bi bi-diagram-3-fill text-warning me-2"></i>Managed Branch Operations
+                </h5>
+                <p class="small text-secondary mb-2">Branch: <strong class="text-info">{{ emp_data.branch_manager_module.branch_name }}</strong></p>
+                <div class="row g-2 text-center">
+                    <div class="col-6">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small
+                                class="text-secondary d-block">Trainers</small><strong class="text-primary fs-5">{{ emp_data.branch_manager_module.kpis.total_trainers }}</strong></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small
+                                class="text-secondary d-block">Students</small><strong class="text-success fs-5">{{ emp_data.branch_manager_module.kpis.total_students }}</strong></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small
+                                class="text-secondary d-block">Batches</small><strong class="text-info fs-5">{{ emp_data.branch_manager_module.kpis.total_batches }}</strong></div>
+                    </div>
+                    <div class="col-6">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small class="text-secondary d-block">Avg
+                                Attendance</small><strong class="text-warning fs-5">{{ emp_data.branch_manager_module.kpis.avg_attendance }}%</strong></div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="glass-card">
+                <h5 class="fw-bold mb-2"><i class="bi bi-activity text-success me-2"></i>Latest Activity Feed</h5>
+                <div class="d-flex flex-column gap-2" style="max-height:220px;overflow-y:auto">
+                    {% for act in emp_data.activity_feed|slice:":8" %}
+                    <div class="bg-dark bg-opacity-50 p-2 rounded border border-secondary border-opacity-25 small">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="badge {{ act.badge_cls }}" style="font-size:.66rem">{{ act.badge }}</span>
+                            <span class="text-secondary" style="font-size:.7rem">{{ act.date|date:"M d, Y" }}</span>
+                        </div>
+                        <strong class="text-white d-block">{{ act.title }}</strong>
+                        {% if act.detail %}<span class="text-secondary" style="font-size:.74rem">{{ act.detail }}</span>{% endif %}
+                    </div>
+                    {% empty %}<p class="text-secondary small mb-0">No activities recorded yet.</p>{% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- TAB 2: PERFORMANCE -->
+    {% if active_tab == 'performance' %}
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="glass-card">
+                <h5 class="fw-bold mb-3"><i class="bi bi-star-fill text-warning me-2"></i>Add Performance Review</h5>
+                <form method="post" action="{% url 'admin_panel_employee_manage' %}" class="d-flex flex-column gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="employee_id" value="{{ selected_emp.employee_id }}">
+                    <input type="hidden" name="action" value="save_review">
+                    <input type="hidden" name="active_tab" value="performance">
+                    <div><label class="form-label small text-secondary">Review Period *</label><input type="text"
+                            name="review_period" class="form-control form-control-sm"
+                            placeholder="e.g., Dec 2026 / Q4 2026" required></div>
+                    <div><label class="form-label small text-secondary">Rating (1.0 - 5.0)</label><input type="number"
+                            step="0.1" min="1" max="5" name="rating" value="4.5" class="form-control form-control-sm">
+                    </div>
+                    <div><label class="form-label small text-secondary">Review Date</label><input type="date"
+                            name="reviewed_at" value="{{ today_iso }}" class="form-control form-control-sm"></div>
+                    <div><label class="form-label small text-secondary">Strengths</label><textarea name="strengths"
+                            rows="2" class="form-control form-control-sm"></textarea></div>
+                    <div><label class="form-label small text-secondary">Areas to Improve</label><textarea
+                            name="areas_to_improve" rows="2" class="form-control form-control-sm"></textarea></div>
+                    <div><label class="form-label small text-secondary">Admin Remarks</label><input type="text"
+                            name="remarks" class="form-control form-control-sm"></div>
+                    <button type="submit" class="btn btn-sm btn-primary mt-2">Save Review</button>
+                </form>
+            </div>
+        </div>
+        <div class="col-lg-8 d-flex flex-column gap-4">
+            {% if emp_data.trainer_module %}
+            <div class="glass-card">
+                <h5 class="fw-bold mb-3"><i class="bi bi-bar-chart-fill text-success me-2"></i>Live Training Performance
+                    Metrics</h5>
+                <div class="row g-2 text-center">
+                    <div class="col-6 col-md-3">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small class="text-secondary d-block">Sessions
+                                Done</small><strong class="text-white fs-5">{{ emp_data.trainer_module.sessions_conducted }}</strong></div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small class="text-secondary d-block">Student Avg
+                                Att.</small><strong class="text-success fs-5">{{ emp_data.trainer_module.avg_student_attendance }}%</strong></div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small class="text-secondary d-block">Student
+                                Exam Avg</small><strong class="text-info fs-5">{{ emp_data.trainer_module.avg_student_exam_pct }}%</strong></div>
+                    </div>
+                    <div class="col-6 col-md-3">
+                        <div class="bg-dark bg-opacity-50 p-2 rounded"><small class="text-secondary d-block">Assignments
+                                / Exams</small><strong class="text-warning fs-5">{{ emp_data.trainer_module.assignments_count }} / {{ emp_data.trainer_module.exams_activated }}</strong></div>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <div class="glass-card">
+                <h5 class="fw-bold mb-3"><i class="bi bi-award-fill text-warning me-2"></i>Performance Reviews ({{ emp_data.reviews|length }})</h5>
+                {% if emp_data.reviews %}
+                <div class="d-flex flex-column gap-2">
+                    {% for r in emp_data.reviews %}
+                    <div class="bg-dark bg-opacity-50 p-3 rounded border border-secondary border-opacity-25 small">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <div>
+                                <strong class="text-white">{{ r.review_period }}</strong>
+                                <span class="badge bg-warning text-dark ms-2">{{ r.rating }}/5</span>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="text-secondary">{{ r.reviewed_at|date:"M d, Y" }}</span>
+                                <form method="post" action="{% url 'admin_panel_employee_manage' %}" class="d-inline"
+                                    onsubmit="return confirm('Delete review?');">
+                                    {% csrf_token %}<input type="hidden" name="employee_id"
+                                        value="{{ selected_emp.employee_id }}"><input type="hidden" name="action"
+                                        value="delete_review"><input type="hidden" name="review_id"
+                                        value="{{ r.review_id }}">
+                                    <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i
+                                            class="bi bi-trash"></i></button>
+                                </form>
+                            </div>
+                        </div>
+                        {% if r.strengths %}<div class="text-success"><strong>Strengths:</strong> {{ r.strengths }}
+                        </div>{% endif %}
+                        {% if r.areas_to_improve %}<div class="text-warning"><strong>Improve:</strong> {{ r.areas_to_improve }}</div>{% endif %}
+                        {% if r.remarks %}<div class="text-secondary">{{ r.remarks }}</div>{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}<p class="text-secondary small mb-0">No performance reviews recorded yet.</p>{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- TAB 5: TASKS & PROJECTS -->
+    {% if active_tab == 'tasks' %}
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="glass-card">
+                <h5 class="fw-bold mb-3"><i class="bi bi-plus-square-fill text-primary me-2"></i>Assign Task or Project
+                </h5>
+                <form method="post" action="{% url 'admin_panel_employee_manage' %}" class="d-flex flex-column gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="employee_id" value="{{ selected_emp.employee_id }}">
+                    <input type="hidden" name="action" value="save_task">
+                    <input type="hidden" name="active_tab" value="tasks">
+                    <div><label class="form-label small text-secondary">Title *</label><input type="text" name="title"
+                            class="form-control form-control-sm" required
+                            placeholder="e.g., Prepare Django Project Syllabus"></div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small text-secondary">Category</label>
+                            <select name="category" class="form-select form-select-sm">
+                                {% for code, label in task_categories %}
+                                <option value="{{ code }}">{{ label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small text-secondary">Priority</label>
+                            <select name="priority" class="form-select form-select-sm">
+                                {% for code, label in task_priorities %}
+                                {% if code == 'medium' %}
+                                <option value="{{ code }}" selected>{{ label }}</option>
+                                {% else %}
+                                <option value="{{ code }}">{{ label }}</option>
+                                {% endif %}
+                                {% endfor %}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6"><label class="form-label small text-secondary">Status</label><select
+                                name="status" class="form-select form-select-sm">{% for code, label in task_statuses %}
+                                <option value="{{ code }}">{{ label }}</option>{% endfor %}
+                            </select></div>
+                        <div class="col-6"><label class="form-label small text-secondary">Due Date</label><input
+                                type="date" name="due_date" class="form-control form-control-sm"></div>
+                    </div>
+                    <div><label class="form-label small text-secondary">Progress (%)</label><input type="number" min="0"
+                            max="100" name="progress_pct" value="0" class="form-control form-control-sm"></div>
+                    <div><label class="form-label small text-secondary">Description</label><textarea name="description"
+                            rows="2" class="form-control form-control-sm"></textarea></div>
+                    <button type="submit" class="btn btn-sm btn-primary mt-2">Assign to {{ selected_emp.full_name }}</button>
+                </form>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="glass-card">
+                <h5 class="fw-bold mb-3"><i class="bi bi-kanban-fill text-info me-2"></i>Assigned Tasks &amp; Projects
+                    ({{ emp_data.all_tasks|length }})</h5>
+                {% if emp_data.all_tasks %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm table-hover align-middle mb-0 small">
+                        <thead>
+                            <tr>
+                                <th>Title &amp; Category</th>
+                                <th>Priority</th>
+                                <th>Due Date</th>
+                                <th>Progress</th>
+                                <th>Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for t in emp_data.all_tasks %}
+                            <tr>
+                                <td>
+                                    <strong class="text-white d-block">{{ t.title }}</strong>
+                                    <span
+                                        class="badge {% if t.category == 'project' %}bg-info text-dark{% else %}bg-secondary{% endif %}"
+                                        style="font-size:.66rem">{{ t.category|title }}</span>
+                                    {% if t.description %}<span class="text-secondary ms-1">{{ t.description|truncatechars:45 }}</span>{% endif %}
+                                </td>
+                                <td><span
+                                        class="badge {% if t.priority == 'urgent' or t.priority == 'high' %}bg-danger{% elif t.priority == 'medium' %}bg-warning text-dark{% else %}bg-secondary{% endif %}">{{ t.priority|title }}</span></td>
+                                <td class="text-secondary text-nowrap">{{ t.due_date|date:"M d, Y"|default:"—" }}</td>
+                                <td style="min-width:90px">
+                                    <div class="progress" style="height:6px;background:rgba(255,255,255,.1)">
+                                        <div class="progress-bar bg-success" style="width:{{ t.progress_pct }}%"></div>
+                                    </div>
+                                    <small class="text-secondary">{{ t.progress_pct }}%</small>
+                                </td>
+                                <td>
+                                    <form method="post" action="{% url 'admin_panel_employee_manage' %}">
+                                        {% csrf_token %}<input type="hidden" name="employee_id"
+                                            value="{{ selected_emp.employee_id }}"><input type="hidden" name="action"
+                                            value="update_task_status"><input type="hidden" name="task_id"
+                                            value="{{ t.task_id }}">
+                                        <select name="status" class="form-select form-select-sm py-0"
+                                            style="width:120px" onchange="this.form.submit()">
+                                            {% for code, label in task_statuses %}
+                                            {% if t.status == code %}
+                                            <option value="{{ code }}" selected>{{ label }}</option>
+                                            {% else %}
+                                            <option value="{{ code }}">{{ label }}</option>
+                                            {% endif %}
+                                            {% endfor %}
+                                        </select>
+                                    </form>
+                                </td>
+                                <td>
+                                    <form method="post" action="{% url 'admin_panel_employee_manage' %}"
+                                        onsubmit="return confirm('Delete item?');">
+                                        {% csrf_token %}<input type="hidden" name="employee_id"
+                                            value="{{ selected_emp.employee_id }}"><input type="hidden" name="action"
+                                            value="delete_task"><input type="hidden" name="task_id"
+                                            value="{{ t.task_id }}">
+                                        <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i
+                                                class="bi bi-trash"></i></button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}<p class="text-secondary small mb-0">No tasks or projects assigned yet.</p>{% endif %}
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- TAB 4: WORK HISTORY & CROSS-MODULE ACTIVITIES -->
+    {% if active_tab == 'history' %}
+    <div class="glass-card">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold mb-0"><i class="bi bi-activity text-success me-2"></i>Unified Cross-Module
+                    Activities ({{ emp_data.history_feed|length }})
+                </h5>
+                {% if emp_data.trainer_module %}
+                <span class="text-secondary small">
+                    {% if selected_completed_batch_id %}
+                    Showing completed batch work history.
+                    {% elif selected_batch_id %}
+                    Showing filtered work history for the selected ongoing batch.
+                    {% else %}
+                    Showing all ongoing batches' work history by default. Select a batch to filter.
+                    {% endif %}
+                </span>
+                {% else %}
+                <span class="text-secondary small">Unified activities across all modules.</span>
+                {% endif %}
+            </div>
+            {% if emp_data.trainer_module %}
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <!-- Filter 1: Allocated / Ongoing Batches -->
+                <form method="get" action="{% url 'admin_panel_employee_manage' %}"
+                    class="d-inline-flex align-items-center">
+                    <input type="hidden" name="employee_id" value="{{ selected_emp.employee_id }}">
+                    <input type="hidden" name="tab" value="history">
+                    <div class="input-group input-group-sm" style="min-width:225px">
+                        <span class="input-group-text bg-dark border-secondary text-info"><i
+                                class="bi bi-collection-fill"></i></span>
+                        <select name="batch_id" class="form-select form-select-sm bg-dark text-white border-secondary"
+                            onchange="this.form.submit()" aria-label="Filter by allocated batch">
+                            <option value="">All Ongoing Batches ({{ emp_data.trainer_module.ongoing_batches_list|length }})</option>
+                            {% for b in emp_data.trainer_module.ongoing_batches_list %}
+                            {% if selected_batch_id == b.batch_id|stringformat:'s' %}
+                            <option value="{{ b.batch_id }}" selected>{{ b.batch_title }} ({{ b.batch_status }})</option>
+                            {% else %}
+                            <option value="{{ b.batch_id }}">{{ b.batch_title }} ({{ b.batch_status }})</option>
+                            {% endif %}
+                            {% endfor %}
+                        </select>
+                    </div>
+                </form>
+
+                <!-- Filter 2: Completed Batches -->
+                <form method="get" action="{% url 'admin_panel_employee_manage' %}"
+                    class="d-inline-flex align-items-center">
+                    <input type="hidden" name="employee_id" value="{{ selected_emp.employee_id }}">
+                    <input type="hidden" name="tab" value="history">
+                    <div class="input-group input-group-sm" style="min-width:225px">
+                        <span class="input-group-text bg-dark border-secondary text-success"><i
+                                class="bi bi-check-circle-fill"></i></span>
+                        <select name="completed_batch_id"
+                            class="form-select form-select-sm bg-dark text-white border-secondary"
+                            onchange="this.form.submit()" aria-label="Filter by completed batches">
+                            <option value="">-- Completed Batches ({{ emp_data.trainer_module.completed_batches_list|length }}) --</option>
+                            {% if emp_data.trainer_module.completed_batches_list %}
+                            {% if selected_completed_batch_id == '__all_completed__' %}
+                            <option value="__all_completed__" selected>All Completed Batches ({{ emp_data.trainer_module.completed_batches_list|length }})</option>
+                            {% else %}
+                            <option value="__all_completed__">All Completed Batches ({{ emp_data.trainer_module.completed_batches_list|length }})</option>
+                            {% endif %}
+                            {% for b in emp_data.trainer_module.completed_batches_list %}
+                            {% if selected_completed_batch_id == b.batch_id|stringformat:'s' %}
+                            <option value="{{ b.batch_id }}" selected>{{ b.batch_title }} (Completed)</option>
+                            {% else %}
+                            <option value="{{ b.batch_id }}">{{ b.batch_title }} (Completed)</option>
+                            {% endif %}
+                            {% endfor %}
+                            {% endif %}
+                        </select>
+                    </div>
+                </form>
+
+                {% if selected_batch_id or selected_completed_batch_id %}
+                <a href="{% url 'admin_panel_employee_manage' %}?employee_id={{ selected_emp.employee_id }}&tab=history"
+                    class="btn btn-sm btn-outline-secondary">Reset</a>
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+
+        {% if emp_data.history_feed %}
+        <div class="table-scroll">
+            <table class="table table-dark table-hover table-sm align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Module</th>
+                        {% if emp_data.trainer_module %}<th>Batch</th>{% endif %}
+                        <th>Activity</th>
+                        <th>Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for act in emp_data.history_feed %}
+                    <tr>
+                        <td class="text-nowrap text-secondary">{{ act.date|date:"M d, Y" }}</td>
+                        <td><span class="badge {{ act.badge_cls }}">{{ act.badge }}</span></td>
+                        {% if emp_data.trainer_module %}
+                        <td>
+                            {% if act.batch_id %}
+                            <a href="{% url 'admin_panel_batch_detail' act.batch_id %}"
+                                class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 text-decoration-none">{{ act.batch_name }}</a>
+                            {% else %}
+                            <span class="text-secondary">&mdash;</span>
+                            {% endif %}
+                        </td>
+                        {% endif %}
+                        <td class="text-white fw-semibold">{{ act.title }}</td>
+                        <td class="text-secondary">{{ act.detail|default:"—" }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-secondary small mb-0">
+            {% if emp_data.trainer_module and not selected_batch_id and not selected_completed_batch_id %}
+            No ongoing batch work history found. Use the Completed Batches filter above to view completed batch history.
+            {% else %}
+            No work history recorded for the selected batch filter.
+            {% endif %}
+        </p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    {% else %}
+    <div class="glass-card p-5 text-center">
+        <i class="bi bi-people fs-1 text-secondary d-block mb-2"></i>
+        <h5 class="text-white">No employees registered yet</h5>
+        <p class="text-secondary small mb-3">Add your first employee to start managing attendance, salary, tasks,
+            performance, and leave records.</p>
+        <a href="{% url 'admin_panel_employees' %}" class="btn btn-primary btn-sm">Go to Employee Directory</a>
+    </div>
+    {% endif %}
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+    (function () {
+        const searchInp = document.getElementById('empDropdownSearch');
+        const items = document.querySelectorAll('#empDropdownList .emp-dropdown-opt');
+        const emptyEl = document.getElementById('empDropdownEmpty');
+        if (searchInp) {
+            searchInp.addEventListener('click', function (e) { e.stopPropagation(); });
+            searchInp.addEventListener('input', function () {
+                const q = (this.value || '').trim().toLowerCase();
+                let visible = 0;
+                items.forEach(function (item) {
+                    const match = !q || (item.dataset.search || '').includes(q);
+                    item.classList.toggle('d-none', !match);
+                    if (match) visible++;
+                });
+                if (emptyEl) emptyEl.classList.toggle('d-none', visible > 0);
+            });
+        }
+
+        const pwBtn = document.getElementById('toggleProfilePw');
+        const pwEl = document.getElementById('profilePwText');
+        if (pwBtn && pwEl) {
+            pwBtn.addEventListener('click', function () {
+                const shown = pwEl.dataset.shown === '1';
+                pwEl.textContent = shown ? '••••••••' : (pwEl.dataset.raw || '');
+                pwEl.dataset.shown = shown ? '0' : '1';
+                this.innerHTML = shown ? '<i class="bi bi-eye"></i>' : '<i class="bi bi-eye-slash text-warning"></i>';
+            });
+        }
+    })();
+</script>
+{% endblock %}

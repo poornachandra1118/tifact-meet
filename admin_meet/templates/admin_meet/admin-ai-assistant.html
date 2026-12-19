@@ -1,0 +1,88 @@
+{% extends "admin_meet/Base.html" %}
+{% load static %}
+
+{% block title %}{{ institute_brand.name|default:"Institute" }} — AI Assistance{% endblock %}
+
+{% block main %}
+    {% include "admin_meet/partials/ai_chat_workspace.html" %}
+
+    <!-- Admin Institute Announcements & Facilities Modal (Live RAG Knowledge Base) -->
+    <div class="modal fade" id="adminAnnouncementsModal" tabindex="-1" aria-labelledby="adminAnnouncementsModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+            <div class="modal-content bg-dark text-light border border-secondary">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title fw-bold" id="adminAnnouncementsModalLabel">
+                        <i class="bi bi-megaphone-fill text-info me-2"></i>Institute Announcements &amp; Facilities (Live RAG Knowledge)
+                    </h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-secondary mb-3">
+                        Publish announcements, campus facilities, placement services, or schedule updates here. They are immediately retrievable by the AI Assistant across Admin, Trainer, and Student panels.
+                    </p>
+
+                    <form method="post" action="{% url 'admin_panel_ai_announcement' %}" class="p-3 rounded-3 mb-4" style="background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09)">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="create">
+                        <div class="row g-2">
+                            <div class="col-md-7">
+                                <label class="form-label small text-secondary mb-1">Title</label>
+                                <input type="text" name="title" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="e.g., Weekend Placement Mock Interviews" required>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small text-secondary mb-1">Category</label>
+                                <select name="category" class="form-select form-select-sm bg-dark text-white border-secondary">
+                                    <option value="announcement">Announcement</option>
+                                    <option value="facility">Facility / Service</option>
+                                    <option value="update">Institute Update</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label small text-secondary mb-1">Details</label>
+                                <textarea name="content" rows="2" class="form-control form-control-sm bg-dark text-white border-secondary" placeholder="Provide clear details students and trainers can ask the AI Assistant about..." required></textarea>
+                            </div>
+                            <div class="col-12 text-end mt-2">
+                                <button type="submit" class="btn btn-sm btn-primary-gradient">
+                                    <i class="bi bi-plus-circle me-1"></i> Publish to AI Knowledge Base
+                                </button>
+                            </div>
+                        </div>
+                    </form>
+
+                    <h6 class="small text-uppercase text-secondary fw-semibold mb-2">Active Published Entries ({{ announcements|length }})</h6>
+                    {% if announcements %}
+                        <div class="list-group list-group-flush">
+                            {% for ann in announcements %}
+                                <div class="list-group-item bg-transparent text-light border-secondary px-0 py-2 d-flex justify-content-between align-items-start gap-3">
+                                    <div>
+                                        <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-50 me-1">
+                                            {{ ann.get_category_display }}
+                                        </span>
+                                        <strong class="small">{{ ann.title }}</strong>
+                                        <p class="small text-secondary mb-0 mt-1">{{ ann.content }}</p>
+                                    </div>
+                                    <form method="post" action="{% url 'admin_panel_ai_announcement' %}" class="flex-shrink-0">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="delete">
+                                        <input type="hidden" name="announcement_id" value="{{ ann.announcement_id }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Remove">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </form>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="text-center text-secondary small py-3">
+                            No custom announcements published yet. Add one above to enrich the AI Assistant's institute answers.
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{% static 'js/ai_assistant.js' %}?v=20261207"></script>
+{% endblock %}

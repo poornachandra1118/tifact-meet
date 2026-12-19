@@ -1,0 +1,140 @@
+{% load static %}
+<main class="col-12 col-md-9 ms-sm-auto col-lg-10 px-md-4 py-3 ai-page-main">
+    {% if messages %}
+        <div class="mb-3">
+            {% for message in messages %}
+                <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible fade show py-2 small" role="alert">
+                    {{ message }}
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <!-- Top Workspace Header -->
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pb-3 mb-3 border-bottom border-secondary border-opacity-50">
+        <div class="d-flex align-items-start gap-2 gap-md-3 min-w-0 flex-grow-1">
+            <div class="ai-hero-icon">
+                <i class="bi bi-stars"></i>
+            </div>
+            <div class="min-w-0 flex-grow-1">
+                <div class="d-flex flex-wrap align-items-center gap-2">
+                    <h1 class="h4 mb-0 fw-bold text-white">AI Assistance</h1>
+                    <span class="badge bg-{{ ai_role_meta.badge_tone }} bg-opacity-25 text-white border border-{{ ai_role_meta.badge_tone }} border-opacity-50">
+                        {{ ai_role_meta.badge }}
+                    </span>
+                    <span class="badge ai-rag-live-badge">
+                        <span class="ai-live-dot"></span> Live RAG Database
+                    </span>
+                </div>
+                <p class="text-secondary small mb-0 mt-1">{{ ai_role_meta.subtitle }}</p>
+            </div>
+        </div>
+
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-sm btn-outline-light d-lg-none" id="ai-toggle-history-btn">
+                <i class="bi bi-clock-history me-1"></i> History
+            </button>
+            {% if ai_role == 'admin' %}
+                <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#adminAnnouncementsModal">
+                    <i class="bi bi-megaphone-fill me-1"></i> Announcements &amp; Facilities
+                    {% if announcements %}
+                        <span class="badge bg-info text-dark ms-1">{{ announcements|length }}</span>
+                    {% endif %}
+                </button>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-outline-secondary text-light" id="ai-clear-chat-btn" title="Clear current conversation">
+                <i class="bi bi-eraser-fill me-1"></i> Clear
+            </button>
+            <button type="button" class="btn btn-sm btn-primary-gradient" id="ai-new-chat-btn">
+                <i class="bi bi-plus-lg me-1"></i> New Chat
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Split-Pane AI Chat Shell -->
+    <div class="ai-shell glass-card p-0 overflow-hidden">
+        <!-- Left Chat History Sidebar -->
+        <aside class="ai-history-pane" id="ai-history-pane">
+            <div class="ai-history-header">
+                <span class="fw-semibold small text-uppercase text-secondary letter-spacing-sm">
+                    <i class="bi bi-chat-left-text me-1"></i> Conversations
+                </span>
+                <button type="button" class="btn btn-sm btn-link text-secondary p-0 d-lg-none" id="ai-close-history-btn" aria-label="Close history">
+                    <i class="bi bi-x-lg"></i>
+                </button>
+            </div>
+            <div class="ai-history-list" id="ai-history-list">
+                <!-- Populated by ai_assistant.js -->
+            </div>
+            <div class="ai-history-footer">
+                <div class="small text-secondary d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-lock-fill text-info"></i>
+                    <span>Role-scoped RBAC active for <strong>{{ institute_name }}</strong></span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Right Interactive Chat Area -->
+        <section class="ai-main-pane">
+            <!-- Active Context Memory Strip -->
+            <div class="ai-context-bar d-none" id="ai-context-bar">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="small text-info fw-semibold">
+                        <i class="bi bi-cpu-fill me-1"></i> Active Context:
+                    </span>
+                    <div id="ai-context-chips" class="d-flex align-items-center gap-1 flex-wrap"></div>
+                </div>
+            </div>
+
+            <!-- Messages Scroll Thread -->
+            <div class="ai-messages" id="ai-messages" aria-live="polite">
+                <!-- Welcome + Messages rendered by ai_assistant.js -->
+            </div>
+
+            <!-- Inline Error Banner -->
+            <div class="ai-error-banner d-none" id="ai-error-banner" role="alert">
+                <div class="d-flex align-items-center justify-content-between gap-2">
+                    <span id="ai-error-text" class="small"></span>
+                    <button type="button" class="btn-close btn-close-white btn-sm" id="ai-error-close" aria-label="Dismiss"></button>
+                </div>
+            </div>
+
+            <!-- Quick Suggested Questions Strip (collapsible toggle) -->
+            <div class="ai-quick-prompts" id="ai-quick-prompts">
+                {% for prompt in ai_suggested_questions|slice:":4" %}
+                    <button type="button" class="ai-prompt-chip" data-prompt="{{ prompt }}">{{ prompt }}</button>
+                {% endfor %}
+            </div>
+
+            <!-- Composer Bar -->
+            <form id="ai-composer-form" class="ai-composer" autocomplete="off">
+                {% csrf_token %}
+                <div class="ai-composer-box">
+                    <textarea
+                        id="ai-query-input"
+                        class="ai-composer-input"
+                        rows="1"
+                        maxlength="1500"
+                        placeholder="{{ ai_role_meta.placeholder }}"
+                        aria-label="Ask AI Assistant"
+                    ></textarea>
+                    <button type="submit" class="btn btn-primary-gradient ai-send-btn" id="ai-send-btn" title="Send message (Enter)">
+                        <i class="bi bi-send-fill"></i>
+                        <span class="d-none d-sm-inline ms-1">Ask</span>
+                    </button>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mt-1 px-1">
+                    <small class="text-muted" style="font-size:.72rem">
+                        Press <kbd>Enter</kbd> to send &bull; <kbd>Shift + Enter</kbd> for a new line
+                    </small>
+                    <small class="text-muted" style="font-size:.72rem">
+                        Grounded in real-time institute database records
+                    </small>
+                </div>
+            </form>
+        </section>
+    </div>
+</main>
+
+<script id="ai-assistant-config" type="application/json">{{ ai_config_json|safe }}</script>

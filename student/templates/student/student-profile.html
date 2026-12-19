@@ -1,0 +1,381 @@
+{% extends 'student/Base.html' %}
+{% load static %}
+
+{% block title %}{{ student.student_fullname }} — Student Profile &amp; Portfolio{% endblock %}
+
+{% block main %}
+<main class="sp-main">
+    <div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <a href="{% url 'student_dashboard' %}" class="small fw-semibold text-secondary text-decoration-none">
+            <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+        </a>
+        <span class="sp-badge sp-badge-indigo"><i class="bi bi-person-badge-fill"></i> Student Portfolio</span>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Profile & Portfolio Hero Card -->
+    <section class="sp-profile-hero">
+        <div class="sp-profile-cover"></div>
+        <div class="sp-profile-body">
+            <div class="d-flex justify-content-between align-items-end flex-wrap gap-3 mb-3">
+                <div class="d-flex align-items-end gap-3 flex-wrap">
+                    <div class="sp-profile-avatar-xl">
+                        {% if student.student_profile %}
+                            <img src="{{ student.student_profile.url }}" alt="{{ student.student_fullname }}">
+                        {% else %}
+                            {{ student.student_fullname|slice:":2"|upper }}
+                        {% endif %}
+                    </div>
+                    <div class="pt-2">
+                        <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                            <h1 class="h3 fw-bold mb-0">{{ student.student_fullname }}</h1>
+                            {% if student.is_active %}
+                                <span class="sp-badge sp-badge-emerald"><i class="bi bi-patch-check-fill"></i> Active Student</span>
+                            {% else %}
+                                <span class="sp-badge sp-badge-rose">Inactive</span>
+                            {% endif %}
+                            {% if student.branch %}
+                                <span class="sp-badge sp-badge-sky"><i class="bi bi-diagram-3-fill"></i> {{ student.branch.branch_name }}</span>
+                            {% endif %}
+                        </div>
+                        <p class="small text-secondary mb-0">
+                            <strong class="text-dark">@{{ student.student_username }}</strong> &bull;
+                            {{ student.student_email }}
+                            {% if institute_brand.name %} &bull; {{ institute_brand.name }}{% endif %}
+                        </p>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <button type="button" class="sp-btn-soft" onclick="window.print()">
+                        <i class="bi bi-printer"></i> Print Portfolio
+                    </button>
+                    <button type="button" class="sp-btn-primary" data-bs-toggle="modal" data-bs-target="#editStudentProfileModal">
+                        <i class="bi bi-pencil-square"></i> Edit Profile
+                    </button>
+                </div>
+            </div>
+
+            {% if student.reference %}
+                <p class="small text-secondary mb-0" style="max-width:820px;line-height:1.6">{{ student.reference }}</p>
+            {% else %}
+                <p class="small text-secondary mb-0" style="max-width:820px;line-height:1.6">Student enrolled at {{ institute_brand.name|default:"Academy LMS" }}. Track completed subcourses, evaluated projects, live attendance, and examination achievements below.</p>
+            {% endif %}
+        </div>
+    </section>
+
+    <!-- 4-Card Academic Highlights Strip -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Overall Attendance</span>
+                    <span class="sp-kpi-value text-success">{{ att_summary.avg_pct }}%</span>
+                    <span class="sp-kpi-sub">{{ att_summary.present }} / {{ att_summary.total }} sessions</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-emerald-soft);color:var(--sp-emerald)"><i class="bi bi-calendar2-check-fill"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Exam Average</span>
+                    <span class="sp-kpi-value text-primary">{{ exam_summary.overall_percentage }}%</span>
+                    <span class="sp-badge sp-badge-emerald mt-1">{{ exam_summary.tier_label }}</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-primary-soft);color:var(--sp-primary)"><i class="bi bi-award-fill"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Skills Mastered</span>
+                    <span class="sp-kpi-value" style="color:var(--sp-sky)">{{ sc_tracking.completed|length }} <span class="fs-6 text-secondary fw-semibold">/ {{ total_tracked_scs }}</span></span>
+                    <span class="sp-kpi-sub">Completed subcourses</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-sky-soft);color:var(--sp-sky)"><i class="bi bi-layers-fill"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Graded Submissions</span>
+                    <span class="sp-kpi-value" style="color:var(--sp-amber)">{{ evaluated_count }}</span>
+                    <span class="sp-kpi-sub">{{ portfolio_submissions|length }} total submitted</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-amber-soft);color:var(--sp-amber)"><i class="bi bi-code-square"></i></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main 2-Column Portfolio Layout -->
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <!-- Skills & Subcourse Mastery -->
+            <section class="sp-card mb-4">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title"><i class="bi bi-patch-check-fill text-success"></i> Skills &amp; Subcourse Mastery</h2>
+                    <span class="small text-secondary fw-semibold">{{ mastery_pct }}% Course Progress</span>
+                </div>
+                <div class="sp-progress-track mb-4">
+                    <div class="sp-progress-fill is-done" style="width:{{ mastery_pct }}%"></div>
+                </div>
+                <div class="row g-3">
+                    <div class="col-md-4">
+                        <div class="p-3 rounded-3 border h-100" style="background:var(--sp-emerald-soft);border-color:var(--sp-emerald-border) !important">
+                            <div class="small fw-bold text-success mb-2"><i class="bi bi-check-circle-fill me-1"></i>Completed ({{ sc_tracking.completed|length }})</div>
+                            <div class="d-flex flex-wrap gap-1">
+                                {% for sc in sc_tracking.completed %}
+                                    <span class="sp-badge sp-badge-emerald">{{ sc.name }}</span>
+                                {% empty %}
+                                    <span class="small text-secondary">None completed yet</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-3 rounded-3 border h-100" style="background:var(--sp-primary-soft);border-color:var(--sp-primary-border) !important">
+                            <div class="small fw-bold text-primary mb-2"><i class="bi bi-broadcast me-1"></i>Ongoing ({{ sc_tracking.ongoing|length }})</div>
+                            <div class="d-flex flex-wrap gap-1">
+                                {% for sc in sc_tracking.ongoing %}
+                                    <span class="sp-badge sp-badge-indigo">{{ sc.name }}</span>
+                                {% empty %}
+                                    <span class="small text-secondary">None ongoing</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="p-3 rounded-3 border h-100" style="background:var(--sp-amber-soft);border-color:var(--sp-amber-border) !important">
+                            <div class="small fw-bold" style="color:var(--sp-amber)"><i class="bi bi-hourglass-split me-1"></i>Upcoming ({{ sc_tracking.unallocated|length }})</div>
+                            <div class="d-flex flex-wrap gap-1">
+                                {% for sc in sc_tracking.unallocated %}
+                                    <span class="sp-badge sp-badge-amber">{{ sc.name }}</span>
+                                {% empty %}
+                                    <span class="small text-secondary">None pending</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Projects & Evaluated Assignments Portfolio -->
+            <section class="sp-card mb-4">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title"><i class="bi bi-folder2-open text-primary"></i> Projects &amp; Graded Work Portfolio</h2>
+                    <span class="sp-badge sp-badge-indigo">{{ portfolio_submissions|length }} Item(s)</span>
+                </div>
+                {% if portfolio_submissions %}
+                    <div class="d-flex flex-column gap-3">
+                        {% for sub in portfolio_submissions %}
+                            <article class="sp-project-card">
+                                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                                    <div>
+                                        <h5 class="fw-bold mb-1" style="font-size:1rem">{{ sub.assignment.assignment_title }}</h5>
+                                        <span class="sp-badge sp-badge-indigo">{{ sub.assignment.batch.batch_title }}</span>
+                                        <span class="small text-secondary ms-2">Submitted {{ sub.submitted_at|date:"M d, Y" }}</span>
+                                    </div>
+                                    {% if sub.submitted_status == 'evaluated' %}
+                                        <span class="sp-badge sp-badge-emerald">Grade: {{ sub.marks_obtained }}/{{ sub.assignment.total_marks }} ({{ sub.grade }})</span>
+                                    {% else %}
+                                        <span class="sp-badge sp-badge-slate">{{ sub.get_submitted_status_display }}</span>
+                                    {% endif %}
+                                </div>
+                                {% if sub.submission_text %}
+                                    <p class="small text-secondary mb-2">{{ sub.submission_text|truncatechars:200 }}</p>
+                                {% endif %}
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2 border-top">
+                                    <span class="small text-success">
+                                        {% if sub.feedback %}<i class="bi bi-chat-quote-fill me-1"></i>Trainer Remark: "{{ sub.feedback }}"{% else %}<span class="text-secondary">Attempt #{{ sub.attempt_number }}</span>{% endif %}
+                                    </span>
+                                    <div class="d-flex gap-2 flex-wrap">
+                                        {% if sub.task_github_link %}
+                                            <a href="{{ sub.task_github_link }}" target="_blank" class="sp-btn-soft py-1 px-2" style="font-size:.76rem"><i class="bi bi-github"></i> View Repository</a>
+                                        {% endif %}
+                                        {% if sub.task_file %}
+                                            <a href="{{ sub.task_file.url }}" target="_blank" class="sp-btn-soft py-1 px-2" style="font-size:.76rem"><i class="bi bi-file-earmark-arrow-down"></i> File</a>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </article>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-0">No project or assignment submissions recorded yet.</p>
+                {% endif %}
+            </section>
+
+            <!-- Batch Journey -->
+            <section class="sp-card">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title"><i class="bi bi-collection-fill text-primary"></i> Batch Journey</h2>
+                </div>
+                {% if batch_enrollments %}
+                    <div class="table-responsive">
+                        <table class="sp-table">
+                            <thead>
+                                <tr>
+                                    <th>Batch</th>
+                                    <th>Course &amp; Trainer</th>
+                                    <th>Branch</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for enr in batch_enrollments %}
+                                    <tr>
+                                        <td class="fw-semibold">{{ enr.batch.batch_title }}</td>
+                                        <td class="text-secondary">{{ enr.batch.course.course_title }} &bull; {{ enr.batch.trainer.trainer_full_name }}</td>
+                                        <td>{% if enr.batch.branch %}<span class="sp-badge sp-badge-sky">{{ enr.batch.branch.branch_name }}</span>{% else %}<span class="text-secondary">&mdash;</span>{% endif %}</td>
+                                        <td>
+                                            {% if enr.batch.batch_status == 'completed' or enr.status == 'completed' %}
+                                                <span class="sp-badge sp-badge-sky"><i class="bi bi-check-circle-fill"></i> Completed</span>
+                                            {% else %}
+                                                <span class="sp-badge sp-badge-emerald">{{ enr.batch.get_batch_status_display }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <a href="{% url 'student_batch_details' enr.batch.batch_id %}" class="sp-btn-soft py-1 px-2" style="font-size:.76rem">Enter Classroom</a>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-0">Not allocated to any batch yet.</p>
+                {% endif %}
+            </section>
+        </div>
+
+        <!-- Right 1/3 Column -->
+        <div class="col-lg-4">
+            <!-- Account Details -->
+            <section class="sp-card mb-4">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title"><i class="bi bi-person-vcard-fill text-primary"></i> Account Details</h2>
+                </div>
+                <div>
+                    <div class="sp-info-row">
+                        <span class="text-secondary">Username</span>
+                        <code class="text-primary fw-bold">@{{ student.student_username }}</code>
+                    </div>
+                    <div class="sp-info-row">
+                        <span class="text-secondary">Email</span>
+                        <strong class="text-dark text-break">{{ student.student_email }}</strong>
+                    </div>
+                    <div class="sp-info-row">
+                        <span class="text-secondary">Institute</span>
+                        <strong class="text-dark">{{ institute_brand.name|default:"Academy LMS" }}</strong>
+                    </div>
+                    <div class="sp-info-row">
+                        <span class="text-secondary">Assigned Branch</span>
+                        {% if student.branch %}
+                            <span class="sp-badge sp-badge-sky">{{ student.branch.branch_name }}</span>
+                        {% else %}
+                            <span class="text-secondary">Unassigned</span>
+                        {% endif %}
+                    </div>
+                    <div class="sp-info-row">
+                        <span class="text-secondary">Learning Time</span>
+                        <strong class="text-dark">{{ att_summary.total_mins }} mins</strong>
+                    </div>
+                    <div class="sp-info-row">
+                        <span class="text-secondary">Joined On</span>
+                        <strong class="text-dark">{{ student.created_at|date:"M d, Y" }}</strong>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Resume Card -->
+            <section class="sp-card mb-4">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title"><i class="bi bi-file-earmark-person-fill text-info"></i> Resume</h2>
+                </div>
+                {% if student.student_resume %}
+                    <div class="p-3 rounded-3 border bg-light mb-3 d-flex align-items-center justify-content-between gap-2">
+                        <div class="d-flex align-items-center gap-2 min-w-0">
+                            <span class="sp-kpi-icon" style="width:36px;height:36px;background:var(--sp-rose-soft);color:var(--sp-rose)"><i class="bi bi-file-earmark-pdf-fill"></i></span>
+                            <div class="min-w-0">
+                                <strong class="d-block small text-truncate">{{ student.student_resume.name }}</strong>
+                                <span class="text-secondary" style="font-size:.72rem">Uploaded Resume</span>
+                            </div>
+                        </div>
+                        <a href="{{ student.student_resume.url }}" target="_blank" class="sp-btn-soft py-1 px-2 flex-shrink-0" style="font-size:.76rem" title="Download Resume">
+                            <i class="bi bi-download"></i>
+                        </a>
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-3">No resume uploaded yet. Click Edit Profile to attach your PDF/DOC resume.</p>
+                {% endif %}
+                <button type="button" class="sp-btn-soft w-100" data-bs-toggle="modal" data-bs-target="#editStudentProfileModal">
+                    <i class="bi bi-upload"></i> {% if student.student_resume %}Replace Resume{% else %}Upload Resume{% endif %}
+                </button>
+            </section>
+
+            <!-- Top Exam Highlights -->
+            <section class="sp-card">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title"><i class="bi bi-trophy-fill text-warning"></i> Top Exam Scores</h2>
+                    <a href="{% url 'student_exam_performance' %}" class="small fw-semibold text-primary text-decoration-none">Full Report</a>
+                </div>
+                {% if top_exam_rows %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for row in top_exam_rows %}
+                            <a href="{% url 'student_take_exam' row.activation.activation_id %}" class="sp-rail-item d-flex justify-content-between align-items-center gap-2 text-decoration-none text-dark">
+                                <div class="min-w-0">
+                                    <strong class="d-block small text-truncate">{{ row.topic.title }}</strong>
+                                    <span class="text-secondary" style="font-size:.74rem">{{ row.subcourse.name }} &bull; {{ row.marks_obtained }}/{{ row.total_questions }} Marks</span>
+                                </div>
+                                <span class="sp-badge sp-badge-emerald flex-shrink-0">{{ row.percentage }}%</span>
+                            </a>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-0">Complete topic exams to showcase your top scores here.</p>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+
+    <!-- Edit Profile Modal -->
+    <div class="modal fade" id="editStudentProfileModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" action="{% url 'student_profile' %}" enctype="multipart/form-data" class="modal-content border-0 shadow-lg" style="border-radius:18px">
+                {% csrf_token %}
+                <div class="modal-header border-bottom">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-2"></i>Update Profile &amp; Portfolio</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-3">
+                    <div>
+                        <label class="form-label small fw-semibold">Profile Photo</label>
+                        <input type="file" name="student_profile" class="form-control form-control-sm sp-input" accept="image/*">
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold">Resume (PDF / DOC)</label>
+                        <input type="file" name="student_resume" class="form-control form-control-sm sp-input" accept=".pdf,.doc,.docx">
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold">Bio / Headline / Reference</label>
+                        <textarea name="reference" class="form-control sp-input" rows="3" placeholder="Write a short bio or headline for your portfolio...">{{ student.reference|default:'' }}</textarea>
+                    </div>
+                </div>
+                <div class="modal-footer border-top">
+                    <button type="button" class="sp-btn-soft" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="sp-btn-primary">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+{% endblock %}

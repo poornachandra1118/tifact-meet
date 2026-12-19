@@ -1,0 +1,227 @@
+{% extends 'student/Base.html' %}
+{% load static %}
+
+{% block title %}{{ activation.topic.title }} — Examination | Student Portal{% endblock %}
+
+{% block main %}
+<main class="sp-main">
+    <div class="mb-2">
+        <a href="{% url 'student_examination' %}" class="small fw-semibold text-secondary text-decoration-none">
+            <i class="bi bi-arrow-left me-1"></i>Back to Examinations
+        </a>
+    </div>
+
+    <div class="sp-page-header">
+        <div>
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                <span class="sp-badge sp-badge-indigo">{{ activation.batch_subcourse.subcourse.name }}</span>
+                <span class="sp-badge sp-badge-slate">{{ activation.batch.batch_title }}</span>
+                {% if attempt %}
+                    <span class="sp-badge sp-badge-emerald"><i class="bi bi-check-circle-fill"></i> Submitted &bull; Review Mode</span>
+                {% else %}
+                    <span class="sp-badge sp-badge-amber">{{ questions|length }} MCQs &bull; {{ questions|length }} Marks</span>
+                {% endif %}
+            </div>
+            <h1 class="sp-page-title mb-0">{{ activation.topic.title }}</h1>
+        </div>
+        <div>
+            {% if not attempt %}
+                <div class="sp-card py-2 px-3 d-inline-flex align-items-center gap-2">
+                    <i class="bi bi-check2-square text-primary"></i>
+                    <span class="small text-secondary">Answered:</span>
+                    <strong id="answered-counter" class="text-dark">0 / {{ questions|length }}</strong>
+                </div>
+            {% else %}
+                <a href="{% url 'student_exam_performance' %}" class="sp-btn-primary">
+                    <i class="bi bi-graph-up-arrow"></i> Full Performance Report
+                </a>
+            {% endif %}
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    {% if attempt %}
+        <!-- Graded Result Summary -->
+        <section class="sp-card mb-4" style="border-left: 4px solid #10b981; background: var(--sp-emerald-soft);">
+            <div class="row g-3 text-center align-items-center">
+                <div class="col-6 col-md-3">
+                    <span class="small text-secondary d-block">Marks Obtained</span>
+                    <strong class="fs-2 text-dark">{{ attempt.marks_obtained }} / {{ attempt.total_questions }}</strong>
+                </div>
+                <div class="col-6 col-md-3">
+                    <span class="small text-secondary d-block">Percentage</span>
+                    <strong class="fs-2 text-primary">{{ attempt.percentage }}%</strong>
+                </div>
+                <div class="col-6 col-md-3">
+                    <span class="small text-secondary d-block">Correct Answers</span>
+                    <strong class="fs-2 text-success">{{ attempt.correct_answers }}</strong>
+                </div>
+                <div class="col-6 col-md-3">
+                    <span class="small text-secondary d-block">Incorrect / Skipped</span>
+                    <strong class="fs-2 text-danger">{{ attempt.incorrect_answers }}</strong>
+                </div>
+            </div>
+            <div class="text-center text-secondary small mt-2">
+                Attempted {{ attempt.attempted_questions }} of {{ attempt.total_questions }} questions &bull; Submitted on {{ attempt.submitted_at|date:"M d, Y H:i" }}. Click any question number (1–{{ review_items|length }}) on the right to review answers.
+            </div>
+        </section>
+
+        <!-- Single-Question Review Workspace + 3x5 Question Palette -->
+        <div id="sp-exam-workspace" class="sp-exam-workspace" data-exam-mode="review">
+            <section class="sp-q-stage">
+                <div>
+                    {% for item in review_items %}
+                        <div class="sp-q-slide {% if forloop.first %}is-active{% endif %}" data-q-index="{{ forloop.counter0 }}">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-3 border-bottom">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="sp-badge sp-badge-indigo" style="font-size:.8rem;padding:.3rem .75rem">Question {{ item.number }} of {{ review_items|length }}</span>
+                                    {% if item.is_correct %}
+                                        <span class="sp-badge sp-badge-emerald"><i class="bi bi-check-circle-fill"></i> Correct (+1 Mark)</span>
+                                    {% else %}
+                                        <span class="sp-badge sp-badge-rose"><i class="bi bi-x-circle-fill"></i> Incorrect (0 Marks)</span>
+                                    {% endif %}
+                                </div>
+                                <span class="sp-badge sp-badge-sky">1 Mark</span>
+                            </div>
+
+                            <h4 class="fw-bold mb-4" style="font-size:1.12rem;line-height:1.5">Q{{ item.number }}. {{ item.question.question_text }}</h4>
+
+                            <div class="d-flex flex-column gap-2">
+                                <div class="sp-mcq-option {% if item.question.correct_option == 'A' %}is-correct{% elif item.selected == 'A' %}is-wrong{% endif %}" style="cursor:default">
+                                    <span class="flex-grow-1"><strong class="me-2">A.</strong>{{ item.question.option_a }}</span>
+                                    {% if item.question.correct_option == 'A' %}<i class="bi bi-check-circle-fill text-success fs-5"></i>{% elif item.selected == 'A' %}<i class="bi bi-x-circle-fill text-danger fs-5"></i>{% endif %}
+                                </div>
+                                <div class="sp-mcq-option {% if item.question.correct_option == 'B' %}is-correct{% elif item.selected == 'B' %}is-wrong{% endif %}" style="cursor:default">
+                                    <span class="flex-grow-1"><strong class="me-2">B.</strong>{{ item.question.option_b }}</span>
+                                    {% if item.question.correct_option == 'B' %}<i class="bi bi-check-circle-fill text-success fs-5"></i>{% elif item.selected == 'B' %}<i class="bi bi-x-circle-fill text-danger fs-5"></i>{% endif %}
+                                </div>
+                                <div class="sp-mcq-option {% if item.question.correct_option == 'C' %}is-correct{% elif item.selected == 'C' %}is-wrong{% endif %}" style="cursor:default">
+                                    <span class="flex-grow-1"><strong class="me-2">C.</strong>{{ item.question.option_c }}</span>
+                                    {% if item.question.correct_option == 'C' %}<i class="bi bi-check-circle-fill text-success fs-5"></i>{% elif item.selected == 'C' %}<i class="bi bi-x-circle-fill text-danger fs-5"></i>{% endif %}
+                                </div>
+                                <div class="sp-mcq-option {% if item.question.correct_option == 'D' %}is-correct{% elif item.selected == 'D' %}is-wrong{% endif %}" style="cursor:default">
+                                    <span class="flex-grow-1"><strong class="me-2">D.</strong>{{ item.question.option_d }}</span>
+                                    {% if item.question.correct_option == 'D' %}<i class="bi bi-check-circle-fill text-success fs-5"></i>{% elif item.selected == 'D' %}<i class="bi bi-x-circle-fill text-danger fs-5"></i>{% endif %}
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+
+                <div class="sp-q-stage-footer">
+                    <button id="sp-prev-btn" type="button" class="sp-btn-soft"><i class="bi bi-arrow-left"></i> Previous</button>
+                    <button id="sp-next-btn" type="button" class="sp-btn-primary px-4">Next <i class="bi bi-arrow-right"></i></button>
+                </div>
+            </section>
+
+            <aside class="sp-q-palette-card">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h6 class="fw-bold mb-0">Questions (1–{{ review_items|length }})</h6>
+                    <span class="small fw-semibold text-success">{{ attempt.correct_answers }}/{{ attempt.total_questions }} Correct</span>
+                </div>
+                <div class="sp-progress-track mb-3">
+                    <div class="sp-progress-fill is-done" style="width:{{ attempt.percentage }}%"></div>
+                </div>
+                <div class="sp-q-grid" role="navigation" aria-label="Question numbers">
+                    {% for item in review_items %}
+                        <button type="button" class="sp-q-tile {% if forloop.first %}is-current{% endif %} {% if item.is_correct %}is-review-correct{% else %}is-review-wrong{% endif %}" data-q-target="{{ forloop.counter0 }}">{{ item.number }}</button>
+                    {% endfor %}
+                </div>
+                <div class="sp-q-legend">
+                    <span><span class="sp-q-legend-dot" style="background:#10b981"></span>Correct</span>
+                    <span><span class="sp-q-legend-dot" style="background:#ef4444"></span>Incorrect / Skipped</span>
+                </div>
+            </aside>
+        </div>
+    {% else %}
+        <!-- Active 15-MCQ Single-Question Exam Form + 3x5 Question Palette -->
+        <form id="sp-exam-submit-form" method="post" action="{% url 'student_take_exam' activation.activation_id %}" onsubmit="return confirm('Submit your answers for {{ activation.topic.title|escapejs }}? You cannot change answers after submitting.');">
+            {% csrf_token %}
+            <div id="sp-exam-workspace" class="sp-exam-workspace" data-exam-mode="active">
+                <!-- Left: Active Single Question Card -->
+                <section class="sp-q-stage">
+                    <div>
+                        {% for q in questions %}
+                            <div class="sp-q-slide {% if forloop.first %}is-active{% endif %}" data-q-index="{{ forloop.counter0 }}">
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-3 border-bottom">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="sp-badge sp-badge-indigo" style="font-size:.8rem;padding:.3rem .75rem">Question {{ forloop.counter }} of {{ questions|length }}</span>
+                                        <span class="sp-badge sp-badge-slate sp-slide-status">Not Answered</span>
+                                    </div>
+                                    <span class="sp-badge sp-badge-sky">1 Mark</span>
+                                </div>
+
+                                <h4 class="fw-bold mb-4" style="font-size:1.12rem;line-height:1.5">Q{{ forloop.counter }}. {{ q.question_text }}</h4>
+
+                                <div class="d-flex flex-column gap-2">
+                                    <label class="sp-mcq-option">
+                                        <input type="radio" name="q_{{ q.question_id }}" value="A" class="form-check-input exam-radio m-0">
+                                        <span class="flex-grow-1"><strong class="me-2">A.</strong>{{ q.option_a }}</span>
+                                    </label>
+                                    <label class="sp-mcq-option">
+                                        <input type="radio" name="q_{{ q.question_id }}" value="B" class="form-check-input exam-radio m-0">
+                                        <span class="flex-grow-1"><strong class="me-2">B.</strong>{{ q.option_b }}</span>
+                                    </label>
+                                    <label class="sp-mcq-option">
+                                        <input type="radio" name="q_{{ q.question_id }}" value="C" class="form-check-input exam-radio m-0">
+                                        <span class="flex-grow-1"><strong class="me-2">C.</strong>{{ q.option_c }}</span>
+                                    </label>
+                                    <label class="sp-mcq-option">
+                                        <input type="radio" name="q_{{ q.question_id }}" value="D" class="form-check-input exam-radio m-0">
+                                        <span class="flex-grow-1"><strong class="me-2">D.</strong>{{ q.option_d }}</span>
+                                    </label>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="sp-q-stage-footer">
+                        <div class="d-flex align-items-center gap-2">
+                            <button id="sp-prev-btn" type="button" class="sp-btn-soft"><i class="bi bi-arrow-left"></i> Previous</button>
+                            <button id="sp-clear-btn" type="button" class="sp-btn-soft text-secondary"><i class="bi bi-eraser"></i> Clear</button>
+                        </div>
+                        <button id="sp-next-btn" type="button" class="sp-btn-primary px-4">Next <i class="bi bi-arrow-right"></i></button>
+                    </div>
+                </section>
+
+                <!-- Right: 3x5 Question Number Palette (1..15) -->
+                <aside class="sp-q-palette-card">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h6 class="fw-bold mb-0">Questions (1–{{ questions|length }})</h6>
+                        <span id="sp-palette-progress-text" class="small fw-semibold text-primary">0/{{ questions|length }}</span>
+                    </div>
+                    <div class="sp-progress-track mb-3">
+                        <div id="sp-palette-progress-fill" class="sp-progress-fill" style="width:0%"></div>
+                    </div>
+
+                    <div class="sp-q-grid" role="navigation" aria-label="Question numbers">
+                        {% for q in questions %}
+                            <button type="button" class="sp-q-tile {% if forloop.first %}is-current{% endif %}" data-q-target="{{ forloop.counter0 }}">{{ forloop.counter }}</button>
+                        {% endfor %}
+                    </div>
+
+                    <div class="sp-q-legend">
+                        <span><span class="sp-q-legend-dot" style="background:#4f46e5"></span>Current</span>
+                        <span><span class="sp-q-legend-dot" style="background:#10b981"></span>Answered</span>
+                        <span><span class="sp-q-legend-dot" style="background:#ffffff;border:1.5px solid #cbd5e1"></span>Unanswered</span>
+                    </div>
+
+                    <div class="mt-3 pt-3 border-top">
+                        <button type="submit" class="sp-btn-emerald w-100 py-2">
+                            <i class="bi bi-send-check-fill"></i> Submit Examination
+                        </button>
+                    </div>
+                </aside>
+            </div>
+        </form>
+    {% endif %}
+</main>
+{% endblock %}

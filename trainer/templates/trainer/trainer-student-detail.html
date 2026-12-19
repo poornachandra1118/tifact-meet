@@ -1,0 +1,252 @@
+{% extends 'trainer/Base.html' %}
+{% load static %}
+
+{% block title %}{{ student.student_fullname }} — {{ batch.batch_title }} | Trainer Panel{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+        <div>
+            <a href="{% url 'trainer_students' %}" class="text-secondary small text-decoration-none d-inline-block mb-1">
+                <i class="bi bi-arrow-left me-1"></i>Back to My Batch Students
+            </a>
+            <h1 class="h2 fw-bold text-gradient mb-1">{{ student.student_fullname }}</h1>
+            <p class="text-secondary mb-0">
+                @{{ student.student_username }} &bull; {{ student.student_email }}
+                &bull; <span class="badge bg-primary">{{ batch.batch_title }}</span>
+                {% if batch.branch %}
+                &bull; <span class="badge bg-info text-dark">{{ batch.branch.branch_name }}</span>
+                {% endif %}
+                {% if student.is_active %}
+                <span class="badge bg-success ms-1">Active</span>
+                {% else %}
+                <span class="badge bg-danger ms-1">Deactivated</span>
+                {% endif %}
+            </p>
+        </div>
+        <div class="d-flex gap-2">
+            <a href="{% url 'trainer_batch_details' batch.batch_id %}" class="btn btn-sm btn-primary">
+                <i class="bi bi-collection-fill me-1"></i>Open Batch
+            </a>
+        </div>
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- Batch-Scoped KPI Cards (same 4-card structure as Branch Student Detail) -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Batch Enrollment</span>
+                <span class="fs-4 fw-bold text-primary d-block">{{ enrollment.get_status_display }}</span>
+                <small class="text-secondary">Joined {{ enrollment.enrolled_at|date:"M d, Y" }}</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Avg Attendance (This Batch)</span>
+                <span class="fs-3 fw-bold text-success">{{ att_summary.avg_pct }}%</span>
+                <small class="text-secondary d-block">{{ att_summary.present }}/{{ att_summary.total }} sessions</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Total Attended Time</span>
+                <span class="fs-3 fw-bold text-info">{{ att_summary.total_mins }}m</span>
+                <small class="text-secondary d-block">In {{ batch.batch_title }}</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Exam Attempts (This Batch)</span>
+                <span class="fs-3 fw-bold text-warning">{{ exam_attempts|length }}</span>
+                <small class="text-secondary d-block">of {{ total_activated_exams }} activated &bull; Avg {{ exam_avg_pct }}%</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Batch Subcourse Progress Tracking (Strictly This Batch) -->
+    <div class="glass-card mb-4">
+        <h5 class="fw-bold mb-3"><i class="bi bi-layers-fill text-info me-2"></i>Subcourse Progress in {{ batch.batch_title }}</h5>
+        <div class="row g-3 small">
+            <div class="col-md-6">
+                <div class="p-3 rounded border border-info border-opacity-25 bg-dark bg-opacity-50 h-100">
+                    <span class="text-info fw-semibold d-block mb-2"><i class="bi bi-play-circle-fill me-1"></i>Ongoing Subcourses ({{ ongoing_subcourses|length }})</span>
+                    {% for sc in ongoing_subcourses %}
+                        <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 me-1 mb-1">{{ sc.subcourse__name }}</span>
+                    {% empty %}
+                        <span class="text-secondary">No ongoing subcourses in this batch</span>
+                    {% endfor %}
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="p-3 rounded border border-success border-opacity-25 bg-dark bg-opacity-50 h-100">
+                    <span class="text-success fw-semibold d-block mb-2"><i class="bi bi-check-circle-fill me-1"></i>Completed Subcourses ({{ completed_subcourses|length }})</span>
+                    {% for sc in completed_subcourses %}
+                        <span class="badge bg-success me-1 mb-1"><i class="bi bi-check2 me-1"></i>{{ sc.subcourse__name }}</span>
+                    {% empty %}
+                        <span class="text-secondary">No completed subcourses in this batch yet</span>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Student & Particular Batch Info + Batch Assignments -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-5">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-person-vcard-fill text-info me-2"></i>Student &amp; Batch Profile</h5>
+                <div class="d-flex flex-column gap-2 small">
+                    <div class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+                        <span class="text-secondary">Student Name</span>
+                        <strong class="text-white">{{ student.student_fullname }}</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+                        <span class="text-secondary">Username</span>
+                        <span class="text-white">@{{ student.student_username }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+                        <span class="text-secondary">Email</span>
+                        <span class="text-info">{{ student.student_email }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+                        <span class="text-secondary">Batch</span>
+                        <strong class="text-white">{{ batch.batch_title }}</strong>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+                        <span class="text-secondary">Course</span>
+                        <span class="text-white">{{ batch.course.course_title }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+                        <span class="text-secondary">Batch Timing</span>
+                        <span class="text-info"><i class="bi bi-clock me-1"></i>{{ batch_timing }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between py-1 border-bottom border-secondary border-opacity-25">
+                        <span class="text-secondary">Batch Status</span>
+                        <span class="badge {% if batch.batch_status == 'on_going' %}bg-success{% elif batch.batch_status == 'started_soon' %}bg-info text-dark{% else %}bg-secondary{% endif %}">{{ batch.get_batch_status_display }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between py-1">
+                        <span class="text-secondary">Branch</span>
+                        <span class="text-white">{{ batch.branch.branch_name|default:"Central" }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-7">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-file-earmark-text-fill text-primary me-2"></i>Assignments in {{ batch.batch_title }} ({{ assignment_rows|length }})</h5>
+                {% if assignment_rows %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead>
+                            <tr>
+                                <th>Assignment</th>
+                                <th>Due Date</th>
+                                <th>Status</th>
+                                <th>Marks / Grade</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for a in assignment_rows %}
+                            <tr>
+                                <td>
+                                    <span class="text-white fw-semibold d-block">{{ a.title }}</span>
+                                    {% if a.feedback %}<span class="text-secondary" style="font-size:.72rem">{{ a.feedback|truncatechars:60 }}</span>{% endif %}
+                                </td>
+                                <td class="text-secondary text-nowrap">{{ a.due_date|date:"M d, Y"|default:"—" }}</td>
+                                <td>
+                                    {% if a.status == 'evaluated' %}<span class="badge bg-success">Evaluated</span>
+                                    {% elif a.status == 'submitted' %}<span class="badge bg-info text-dark">Submitted</span>
+                                    {% else %}<span class="badge bg-secondary">Not Submitted</span>{% endif %}
+                                </td>
+                                <td class="text-nowrap">
+                                    {% if a.marks_obtained is not None %}
+                                        <strong class="text-info">{{ a.marks_obtained }}/{{ a.total_marks }}</strong>
+                                        {% if a.grade %}<span class="badge bg-warning text-dark ms-1">{{ a.grade }}</span>{% endif %}
+                                    {% else %}
+                                        <span class="text-secondary">— / {{ a.total_marks }}</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No assignments published in {{ batch.batch_title }} yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Attendance & Recent Exam Attempts (Strictly This Batch — same 2-column layout as Branch Student Detail) -->
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-clipboard-check-fill text-success me-2"></i>Recent Attendance ({{ batch.batch_title }})</h5>
+                {% if att_records %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead><tr><th>Session</th><th>Date</th><th>Status</th><th>Mins</th><th>%</th></tr></thead>
+                        <tbody>
+                            {% for a in att_records %}
+                            <tr>
+                                <td class="text-white">{{ a.live_class__session_title }}</td>
+                                <td class="text-secondary text-nowrap">{{ a.live_class__scheduled_date|date:"M d, Y" }}</td>
+                                <td>
+                                    {% if a.attendance_status == 'present' %}<span class="badge bg-success">Present</span>
+                                    {% elif a.attendance_status == 'late' %}<span class="badge bg-warning text-dark">Late</span>
+                                    {% elif a.attendance_status == 'partial' %}<span class="badge bg-info text-dark">Partial</span>
+                                    {% else %}<span class="badge bg-danger">Absent</span>{% endif %}
+                                </td>
+                                <td>{{ a.total_attended_minutes|default:0 }}m</td>
+                                <td class="fw-semibold text-info">{{ a.attendance_percentage }}%</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No attendance records recorded for this student in {{ batch.batch_title }} yet.</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-award-fill text-warning me-2"></i>Recent Exam Attempts ({{ batch.batch_title }})</h5>
+                {% if exam_attempts %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead><tr><th>Topic</th><th>Score</th><th>%</th><th>Submitted</th></tr></thead>
+                        <tbody>
+                            {% for ex in exam_attempts %}
+                            <tr>
+                                <td>
+                                    <span class="text-white d-block">{{ ex.activated_topic__topic__title }}</span>
+                                    <span class="text-secondary" style="font-size:.72rem">{{ ex.activated_topic__batch_subcourse__subcourse__name }}</span>
+                                </td>
+                                <td>{{ ex.correct_answers }}/{{ ex.total_questions }}</td>
+                                <td class="fw-semibold text-success">{{ ex.percentage }}%</td>
+                                <td class="text-secondary text-nowrap">{{ ex.submitted_at|date:"M d, Y" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No examination attempts recorded for this student in {{ batch.batch_title }} yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}

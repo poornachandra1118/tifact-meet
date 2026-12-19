@@ -1,0 +1,218 @@
+{% extends 'admin_meet/Base.html' %}
+{% load static %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+        <div>
+            <a href="{% url 'admin_panel_branches' %}" class="text-secondary small text-decoration-none d-inline-block mb-1">
+                <i class="bi bi-arrow-left me-1"></i>Back to Branches
+            </a>
+            <h1 class="h2 fw-bold text-gradient mb-1">{{ branch.branch_name }} <span class="badge bg-info text-dark fs-6 align-middle">{{ branch.branch_code }}</span></h1>
+            <p class="text-secondary mb-0">
+                {{ branch.city|default:"City not set" }}{% if branch.phone %} &bull; {{ branch.phone }}{% endif %}{% if branch.email %} &bull; {{ branch.email }}{% endif %}
+            </p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'admin_panel_dashboard' %}?branch={{ branch.branch_id }}" class="btn btn-sm btn-outline-info">
+                <i class="bi bi-graph-up me-1"></i>View in Dashboard
+            </a>
+            <form method="post" action="{% url 'admin_panel_branch_toggle' branch.branch_id %}">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="detail">
+                <button type="submit" class="btn btn-sm {% if branch.is_active %}btn-outline-warning{% else %}btn-success{% endif %}">
+                    {% if branch.is_active %}Deactivate Branch{% else %}Activate Branch{% endif %}
+                </button>
+            </form>
+        </div>
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- Branch KPIs -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="glass-card p-3">
+                <span class="text-secondary small d-block">Trainers</span>
+                <span class="fs-3 fw-bold text-primary">{{ kpis.total_trainers }}</span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card p-3">
+                <span class="text-secondary small d-block">Students</span>
+                <span class="fs-3 fw-bold text-success">{{ kpis.total_students }}</span>
+                <small class="text-secondary d-block">{{ kpis.active_students }} active</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card p-3">
+                <span class="text-secondary small d-block">Batches</span>
+                <span class="fs-3 fw-bold text-info">{{ kpis.total_batches }}</span>
+                <small class="text-secondary d-block">{{ kpis.ongoing_batches }} ongoing</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card p-3">
+                <span class="text-secondary small d-block">Avg Attendance</span>
+                <span class="fs-3 fw-bold text-warning">{{ kpis.avg_attendance }}%</span>
+                <small class="text-secondary d-block">{{ kpis.sessions_conducted }} sessions</small>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <!-- Branch Manager Assignment -->
+        <div class="col-lg-5">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-person-badge-fill text-warning me-2"></i>Branch Manager</h5>
+                <div class="bg-dark bg-opacity-50 p-3 rounded border border-secondary border-opacity-25 mb-3">
+                    {% if branch.branch_manager %}
+                    <strong class="text-white d-block">{{ branch.branch_manager.full_name }}</strong>
+                    <span class="text-info small d-block">@{{ branch.branch_manager.username }} &bull; {{ branch.branch_manager.email }}</span>
+                    <span class="text-secondary small">{{ branch.branch_manager.mobile|default:"No mobile" }}</span>
+                    {% else %}
+                    <span class="text-warning small">No Branch Manager assigned yet.</span>
+                    {% endif %}
+                </div>
+                <form method="post" class="d-flex gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="assign_manager">
+                    <select name="branch_manager_id" class="form-select form-select-sm">
+                        <option value="">— Unassigned —</option>
+                        {% for bm in branch_managers %}
+                        <option value="{{ bm.employee_id }}" {% if branch.branch_manager_id == bm.employee_id %}selected{% endif %}>{{ bm.full_name }} (@{{ bm.username }})</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold text-nowrap">Assign</button>
+                </form>
+
+                <hr class="border-secondary my-3">
+                <h6 class="fw-bold mb-2">Allocate Unassigned Employee</h6>
+                {% if unassigned_employees %}
+                <form method="post" class="d-flex gap-2">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="assign_employee">
+                    <select name="employee_id" class="form-select form-select-sm" required>
+                        <option value="">Select employee...</option>
+                        {% for ue in unassigned_employees %}
+                        <option value="{{ ue.employee_id }}">{{ ue.full_name }} ({{ ue.designation }})</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-primary text-nowrap">Allocate</button>
+                </form>
+                {% else %}
+                <p class="text-secondary small mb-0">All active employees are already allocated to branches. <a href="{% url 'admin_panel_employees' %}">Add new employee</a>.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Branch Employees -->
+        <div class="col-lg-7">
+            <div class="glass-card h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-people-fill text-primary me-2"></i>Branch Employees ({{ branch_employees|length }})</h5>
+                    <a href="{% url 'admin_panel_employees' %}?branch={{ branch.branch_id }}" class="btn btn-sm btn-outline-secondary">Manage All</a>
+                </div>
+                {% if branch_employees %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Role</th>
+                                <th>Join Date</th>
+                                <th>Contact</th>
+                                <th>Status</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for emp in branch_employees %}
+                            <tr>
+                                <td>
+                                    <strong class="text-white">{{ emp.full_name }}</strong>
+                                    <span class="text-secondary small d-block">@{{ emp.username }}</span>
+                                </td>
+                                <td><span class="badge bg-info bg-opacity-25 text-info">{{ emp.designation|title }}</span></td>
+                                <td class="small text-nowrap text-light">{% if emp.join_date %}{{ emp.join_date|date:"M d, Y" }}{% else %}{{ emp.created_at|date:"M d, Y" }}{% endif %}</td>
+                                <td class="small text-secondary">{{ emp.email }}</td>
+                                <td>{% if emp.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}</td>
+                                <td class="text-end">
+                                    <form method="post" class="d-inline">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="unassign_employee">
+                                        <input type="hidden" name="employee_id" value="{{ emp.employee_id }}">
+                                        <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Unassign from branch">&times;</button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No employees allocated to this branch yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Branch Batches & Students -->
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-collection-fill text-info me-2"></i>Branch Batches ({{ branch_batches|length }})</h5>
+                {% if branch_batches %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0">
+                        <thead><tr><th>Batch</th><th>Trainer</th><th>Students</th><th>Status</th></tr></thead>
+                        <tbody>
+                            {% for b in branch_batches %}
+                            <tr>
+                                <td><a href="{% url 'admin_panel_batch_detail' b.batch_id %}" class="text-white fw-semibold text-decoration-none">{{ b.batch_title }}</a><span class="text-secondary small d-block">{{ b.course__course_title }}</span></td>
+                                <td class="small">{{ b.trainer__trainer_full_name }}</td>
+                                <td><span class="badge bg-primary">{{ b.total_strength }}</span></td>
+                                <td><span class="badge bg-secondary">{{ b.batch_status }}</span></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No batches assigned to this branch.</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-mortarboard-fill text-success me-2"></i>Branch Students ({{ branch_students|length }})</h5>
+                {% if branch_students %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0">
+                        <thead><tr><th>Student</th><th>Email</th><th>Status</th></tr></thead>
+                        <tbody>
+                            {% for st in branch_students %}
+                            <tr>
+                                <td><a href="{% url 'admin_panel_student_detail' st.student_id %}" class="text-white fw-semibold text-decoration-none">{{ st.student_fullname }}</a><span class="text-secondary small d-block">@{{ st.student_username }}</span></td>
+                                <td class="small text-secondary">{{ st.student_email }}</td>
+                                <td>{% if st.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No students assigned to this branch yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}

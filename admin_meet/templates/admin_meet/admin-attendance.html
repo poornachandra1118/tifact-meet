@@ -1,0 +1,299 @@
+{% extends 'admin_meet/Base.html' %}
+{% load static %}
+
+{% block title %}Attendance Register | Institute Admin{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center g-2">
+        <div class="col-md-8">
+            <h1 class="h2 fw-bold text-gradient mb-1">Batch &amp; Session Attendance Register</h1>
+            <p class="text-secondary mb-0">View live-tracked attendance or manually mark and update student attendance for any batch session.</p>
+        </div>
+        <div class="col-md-4 text-md-end">
+            <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="collapse" data-bs-target="#adminAttendanceGuide" aria-expanded="true" aria-controls="adminAttendanceGuide">
+                <i class="bi bi-question-circle-fill me-1"></i>How Attendance Is Divided
+            </button>
+        </div>
+    </div>
+
+    <!-- Attendance Calculation Help Guide -->
+    <div class="collapse show mb-4" id="adminAttendanceGuide">
+        <div class="glass-card p-3" style="border-left:4px solid #38bdf8 !important">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <h6 class="fw-bold text-white mb-0"><i class="bi bi-info-circle-fill text-info me-2"></i>How Attendance Is Calculated &amp; Divided</h6>
+                <span class="text-secondary small">Attendance % = (Total Attended Mins &divide; Total Session Mins) &times; 100 (capped at 100%)</span>
+            </div>
+            <div class="row g-2 small">
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-2 rounded bg-dark bg-opacity-50 border border-success border-opacity-25 h-100">
+                        <span class="badge bg-success mb-1">Present</span>
+                        <span class="text-secondary d-block">Joined within <strong class="text-white">15 mins</strong> of class start &amp; attended <strong class="text-white">&ge; 50%</strong> of session duration.</span>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-2 rounded bg-dark bg-opacity-50 border border-warning border-opacity-25 h-100">
+                        <span class="badge bg-warning text-dark mb-1">Late</span>
+                        <span class="text-secondary d-block">Joined more than <strong class="text-white">15 mins</strong> after class start (actual attended % is still recorded).</span>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-2 rounded bg-dark bg-opacity-50 border border-info border-opacity-25 h-100">
+                        <span class="badge bg-info text-dark mb-1">Partial</span>
+                        <span class="text-secondary d-block">Joined within <strong class="text-white">15 mins</strong> of start, but left early and attended <strong class="text-white">&lt; 50%</strong> of the session.</span>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-2 rounded bg-dark bg-opacity-50 border border-danger border-opacity-25 h-100">
+                        <span class="badge bg-danger mb-1">Absent</span>
+                        <span class="text-secondary d-block">Never joined the live class (<strong class="text-white">0 mins / 0%</strong>). Present, Late &amp; Partial count as attended.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Branch, Batch & Session Selector (Searchable Dropdowns) -->
+    <div class="glass-card mb-4" style="position:relative;z-index:20;overflow:visible;">
+        <form method="get" action="{% url 'admin_panel_attendance' %}" id="adminAttendanceFilterForm" class="row g-3 align-items-end">
+            <input type="hidden" name="branch" id="adminAttBranchInput" value="{{ branch_filter }}">
+            <input type="hidden" name="batch_id" id="adminAttBatchInput" value="{% if selected_batch %}{{ selected_batch.batch_id }}{% endif %}">
+            <input type="hidden" name="class_id" id="adminAttSessionInput" value="{% if selected_session %}{{ selected_session.class_id }}{% endif %}">
+            <div class="col-md-3">
+                <label class="form-label text-secondary small"><i class="bi bi-diagram-3-fill text-info me-1"></i>Filter by Branch</label>
+                <div class="dropdown w-100" data-admin-sdd="branch">
+                    <button type="button" class="btn btn-sm bg-dark text-white border border-secondary w-100 d-flex justify-content-between align-items-center text-start" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                        <span class="text-truncate">{% if branch_filter %}{% for br in branches %}{% if branch_filter == br.branch_id|stringformat:'s' %}{{ br.branch_name }}{% endif %}{% endfor %}{% else %}All Branches{% endif %}</span>
+                        <i class="bi bi-chevron-down small ms-2 flex-shrink-0"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-dark w-100 p-2 border border-secondary shadow-lg" style="background:#0f172a;z-index:25;">
+                        <div class="input-group input-group-sm mb-2">
+                            <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control bg-dark text-white border-secondary sdd-search" placeholder="Search branch...">
+                        </div>
+                        <div class="sdd-list" style="max-height:220px;overflow-y:auto;">
+                            <button type="button" class="dropdown-item small rounded py-1 px-2 sdd-opt {% if not branch_filter %}active{% endif %}" data-value="" data-search="all branches">All Branches</button>
+                            {% for br in branches %}
+                            <button type="button" class="dropdown-item small rounded py-1 px-2 sdd-opt {% if branch_filter == br.branch_id|stringformat:'s' %}active{% endif %}" data-value="{{ br.branch_id }}" data-search="{{ br.branch_name|lower }} {{ br.branch_code|lower }}">{{ br.branch_name }}</button>
+                            {% endfor %}
+                        </div>
+                        <div class="text-secondary small text-center py-2 d-none sdd-empty">No matching branches.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label text-secondary small"><i class="bi bi-collection-fill text-primary me-1"></i>Select Batch</label>
+                <div class="dropdown w-100" data-admin-sdd="batch">
+                    <button type="button" class="btn btn-sm bg-dark text-white border border-secondary w-100 d-flex justify-content-between align-items-center text-start" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                        <span class="text-truncate">{% if selected_batch %}{{ selected_batch.batch_title }} ({{ selected_batch.trainer.trainer_full_name }}){% else %}No batches available{% endif %}</span>
+                        <i class="bi bi-chevron-down small ms-2 flex-shrink-0"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-dark w-100 p-2 border border-secondary shadow-lg" style="background:#0f172a;z-index:25;">
+                        <div class="input-group input-group-sm mb-2">
+                            <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control bg-dark text-white border-secondary sdd-search" placeholder="Search batch or trainer...">
+                        </div>
+                        <div class="sdd-list" style="max-height:240px;overflow-y:auto;">
+                            {% for b in batches %}
+                            <button type="button" class="dropdown-item small rounded py-1 px-2 text-wrap sdd-opt {% if selected_batch and b.batch_id == selected_batch.batch_id %}active{% endif %}" data-value="{{ b.batch_id }}" data-search="{{ b.batch_title|lower }} {{ b.trainer.trainer_full_name|lower }}">
+                                <strong class="d-block">{{ b.batch_title }}</strong>
+                                <span class="text-secondary" style="font-size:.72rem">{{ b.trainer.trainer_full_name }}</span>
+                            </button>
+                            {% empty %}
+                            <div class="text-secondary small text-center py-2">No batches available.</div>
+                            {% endfor %}
+                        </div>
+                        <div class="text-secondary small text-center py-2 d-none sdd-empty">No matching batches.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label text-secondary small"><i class="bi bi-camera-video-fill text-info me-1"></i>Select Session</label>
+                <div class="dropdown w-100" data-admin-sdd="session">
+                    <button type="button" class="btn btn-sm bg-dark text-white border border-secondary w-100 d-flex justify-content-between align-items-center text-start" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                        <span class="text-truncate">{% if selected_session %}{{ selected_session.scheduled_date|date:"M d, Y" }} — {{ selected_session.session_title }} ({{ selected_session.get_status_display }}){% else %}No sessions in this batch yet{% endif %}</span>
+                        <i class="bi bi-chevron-down small ms-2 flex-shrink-0"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-dark w-100 p-2 border border-secondary shadow-lg" style="background:#0f172a;z-index:25;">
+                        <div class="input-group input-group-sm mb-2">
+                            <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control bg-dark text-white border-secondary sdd-search" placeholder="Search session title or date...">
+                        </div>
+                        <div class="sdd-list" style="max-height:240px;overflow-y:auto;">
+                            {% for s in batch_sessions %}
+                            <button type="button" class="dropdown-item small rounded py-1 px-2 text-wrap sdd-opt {% if selected_session and s.class_id == selected_session.class_id %}active{% endif %}" data-value="{{ s.class_id }}" data-search="{{ s.scheduled_date|date:'M d, Y'|lower }} {{ s.scheduled_date|date:'Y-m-d' }} {{ s.session_title|lower }} {{ s.get_status_display|lower }}">
+                                <strong class="d-block">{{ s.session_title }}</strong>
+                                <span class="text-info" style="font-size:.72rem">{{ s.scheduled_date|date:"M d, Y" }} &bull; {{ s.get_status_display }}</span>
+                            </button>
+                            {% empty %}
+                            <div class="text-secondary small text-center py-2">No sessions in this batch yet.</div>
+                            {% endfor %}
+                        </div>
+                        <div class="text-secondary small text-center py-2 d-none sdd-empty">No matching sessions.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-sm btn-secondary w-100">Load</button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Attendance Marking Form -->
+    {% if selected_session %}
+        <div class="glass-card">
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <div>
+                    <h4 class="fw-bold mb-0">{{ selected_session.session_title }}</h4>
+                    <span class="text-secondary small">
+                        Batch: <strong class="text-white">{{ selected_batch.batch_title }}</strong> •
+                        Date: {{ selected_session.scheduled_date|date:"M d, Y" }} •
+                        Session Duration: <strong class="text-info">{{ session_duration_min }} min</strong>
+                    </span>
+                </div>
+                <a href="{% url 'admin_panel_batch_detail' selected_batch.batch_id %}" class="btn btn-sm btn-secondary">
+                    <i class="bi bi-arrow-left me-1"></i>Back to Batch Record
+                </a>
+            </div>
+
+            {% if attendance_rows %}
+                <form method="post" action="{% url 'admin_panel_attendance' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="batch_id" value="{{ selected_batch.batch_id }}">
+                    <input type="hidden" name="class_id" value="{{ selected_session.class_id }}">
+
+                    <div class="table-scroll mb-3">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Attendance Status</th>
+                                    <th>Attended Minutes</th>
+                                    <th>Calculated %</th>
+                                    <th>Join / Leave (Auto)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for row in attendance_rows %}
+                                    <tr>
+                                        <td>
+                                            <strong class="text-white d-block">{{ row.student.student_fullname }}</strong>
+                                            <span class="text-secondary small">@{{ row.student.student_username }}</span>
+                                        </td>
+                                        <td style="min-width:160px">
+                                            <select name="status_{{ row.student.student_id }}" class="form-select form-select-sm">
+                                                <option value="present" {% if row.status == 'present' %}selected{% endif %}>Present</option>
+                                                <option value="late" {% if row.status == 'late' %}selected{% endif %}>Late</option>
+                                                <option value="partial" {% if row.status == 'partial' %}selected{% endif %}>Partial</option>
+                                                <option value="absent" {% if row.status == 'absent' %}selected{% endif %}>Absent</option>
+                                            </select>
+                                        </td>
+                                        <td style="max-width:140px">
+                                            <input type="number" name="minutes_{{ row.student.student_id }}"
+                                                   class="form-control form-control-sm" min="0"
+                                                   value="{{ row.minutes }}" placeholder="{{ session_duration_min }}">
+                                        </td>
+                                        <td>
+                                            <span class="badge {% if row.percentage >= 75 %}bg-success{% elif row.percentage > 0 %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                                                {{ row.percentage }}%
+                                            </span>
+                                        </td>
+                                        <td class="small text-secondary">
+                                            {% if row.attendance and row.attendance.join_date_time %}
+                                                In: {{ row.attendance.join_date_time|date:"H:i" }}
+                                                {% if row.attendance.leave_date_time %} • Out: {{ row.attendance.leave_date_time|date:"H:i" }}{% endif %}
+                                            {% else %}
+                                                Manual / Not joined
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="d-flex justify-content-end">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-save-fill me-2"></i>Save Attendance Records
+                        </button>
+                    </div>
+                </form>
+            {% else %}
+                <p class="text-secondary small mb-0">No students are currently enrolled in this batch.</p>
+            {% endif %}
+        </div>
+    {% else %}
+        <div class="glass-card text-center py-5">
+            <i class="bi bi-clipboard-check fs-1 text-secondary mb-3 d-block"></i>
+            <h5 class="text-white">No sessions selected</h5>
+            <p class="text-secondary small mb-0">Schedule or conduct a session inside a batch to start maintaining attendance records.</p>
+        </div>
+    {% endif %}
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const form = document.getElementById('adminAttendanceFilterForm');
+    const branchInput = document.getElementById('adminAttBranchInput');
+    const batchInput = document.getElementById('adminAttBatchInput');
+    const sessionInput = document.getElementById('adminAttSessionInput');
+
+    document.querySelectorAll('[data-admin-sdd]').forEach(function (dd) {
+        const kind = dd.dataset.adminSdd;
+        const searchInp = dd.querySelector('.sdd-search');
+        const opts = dd.querySelectorAll('.sdd-opt');
+        const emptyMsg = dd.querySelector('.sdd-empty');
+
+        dd.addEventListener('shown.bs.dropdown', function () {
+            if (searchInp) {
+                searchInp.value = '';
+                opts.forEach(function (o) { o.style.display = ''; });
+                if (emptyMsg) emptyMsg.classList.add('d-none');
+                searchInp.focus();
+            }
+        });
+
+        if (searchInp) {
+            searchInp.addEventListener('input', function () {
+                const q = (this.value || '').trim().toLowerCase();
+                let visible = 0;
+                opts.forEach(function (o) {
+                    const ok = !q || (o.dataset.search || '').includes(q);
+                    o.style.display = ok ? '' : 'none';
+                    if (ok) visible++;
+                });
+                if (emptyMsg) emptyMsg.classList.toggle('d-none', visible > 0);
+            });
+        }
+
+        opts.forEach(function (o) {
+            o.addEventListener('click', function () {
+                const val = this.dataset.value || '';
+                if (kind === 'branch') {
+                    if (branchInput) branchInput.value = val;
+                    if (batchInput) batchInput.value = '';
+                    if (sessionInput) sessionInput.value = '';
+                } else if (kind === 'batch') {
+                    if (batchInput) batchInput.value = val;
+                    if (sessionInput) sessionInput.value = '';
+                } else if (kind === 'session') {
+                    if (sessionInput) sessionInput.value = val;
+                }
+                if (form) form.submit();
+            });
+        });
+    });
+})();
+</script>
+{% endblock %}

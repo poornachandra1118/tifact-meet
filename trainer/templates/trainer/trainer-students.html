@@ -1,0 +1,541 @@
+{% extends 'trainer/Base.html' %}
+{% load static %}
+
+{% block title %}{% if institute_brand.name %}{{ institute_brand.name }} — {% endif %}My Batch Students &amp; Student Board{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <div class="d-flex align-items-center gap-3">
+                {% if institute_brand.logo_url %}
+                    <img src="{{ institute_brand.logo_url }}" alt="{{ institute_brand.name }} Logo" class="institute-logo-lg">
+                {% endif %}
+                <div>
+                    <h1 class="h2 fw-bold text-gradient mb-1">My Batch Students &amp; Student Board</h1>
+                    <p class="text-secondary mb-0">Filter students by name, batch, or batch timing, view On-Going vs. Completed batches separately, and track batch-wise Top Performers.</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 text-md-end mt-2 mt-md-0">
+            <a href="{% url 'trainer_dashboard' %}" class="btn btn-sm btn-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+            </a>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- KPI Summary Strip -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Total Unique Students</span>
+                <span class="fs-2 fw-bold text-white">{{ unique_students_count }}</span>
+                <span class="text-secondary small d-block">Across {{ all_batches|length }} allocated batch(es)</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">On-Going Batch Enrollments</span>
+                <span class="fs-2 fw-bold text-success">{{ ongoing_student_rows|length }}</span>
+                <span class="text-secondary small d-block">{{ ongoing_batches|length }} active / upcoming batch(es)</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Completed Batch Enrollments</span>
+                <span class="fs-2 fw-bold text-info">{{ completed_student_rows|length }}</span>
+                <span class="text-secondary small d-block">{{ completed_batches|length }} completed batch(es)</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-3">
+            <div class="glass-card h-100 p-3 border-warning" style="border-left:4px solid var(--warning) !important">
+                <span class="text-secondary small d-block"><i class="bi bi-trophy-fill text-warning me-1"></i>Top Overall Performer</span>
+                {% if top_overall_performer and top_overall_performer.overall_score > 0 %}
+                    <strong class="text-white d-block mt-1 text-truncate">{{ top_overall_performer.student.student_fullname }}</strong>
+                    <span class="text-warning small fw-semibold">{{ top_overall_performer.overall_score }}% Overall</span>
+                    <span class="text-secondary d-block text-truncate" style="font-size:.74rem">{{ top_overall_performer.batch.batch_title }}</span>
+                {% else %}
+                    <span class="text-secondary small d-block mt-2">Rankings appear once classes or assignments are recorded.</span>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================================
+         SECTION 1: BATCH-WISE TOP STUDENTS LEADERBOARD (STUDENT BOARD)
+         ========================================================== -->
+    <div class="glass-card mb-4 border-warning" style="border-left:4px solid var(--warning) !important">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h4 class="fw-bold mb-0"><i class="bi bi-trophy-fill text-warning me-2"></i>Batch-Wise Top Students Board</h4>
+                <span class="text-secondary small">Ranked per batch by Overall Performance (50% Attendance + 50% Assignment Score, or active metric).</span>
+            </div>
+            <div class="status-filter-bar" data-filter-target="trainer-boards-grid">
+                <button type="button" class="filter-pill active" data-filter-value="all">All Batches <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="present">On-Going <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="completed">Completed <span class="pill-count">0</span></button>
+            </div>
+        </div>
+
+        {% if batch_boards %}
+            <!-- Combinational Filter for Batch Boards (Search Student/Batch + Batch + Timing) -->
+            <div class="table-search-bar row g-2 align-items-center mb-3" data-filter-target="trainer-boards-grid">
+                <div class="col-md-4">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                        <input type="text" class="form-control" data-search-field="text"
+                               placeholder="Search batch or top student name...">
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select form-select-sm trainer-batch-select" data-search-field="batch" data-search-match="exact">
+                        <option value="">All Batches</option>
+                        {% for b in all_batches %}
+                            <option value="{{ b.batch_id }}" data-timing="{{ b.timing_display_str }}">{{ b.batch_title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select form-select-sm trainer-timing-select" data-search-field="timing" data-search-match="exact">
+                        <option value="">All Batch Timings</option>
+                        {% for tm in all_timings %}
+                            <option value="{{ tm }}">{{ tm }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex align-items-center justify-content-between gap-2">
+                    <span class="text-secondary small search-match-count text-nowrap"></span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary clear-search-btn" disabled>Clear</button>
+                </div>
+                <div class="col-12 selected-batch-timing-banner d-none">
+                    <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded border border-info border-opacity-50 small" style="background:rgba(14,165,233,.1)">
+                        <i class="bi bi-clock-fill text-info"></i>
+                        <span class="text-secondary">Selected Batch Timing:</span>
+                        <strong class="text-white selected-batch-timing-text"></strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="scroll-panel-lg">
+                <div id="trainer-boards-grid" class="row g-3">
+                    {% for board in batch_boards %}
+                        <div class="col-lg-6"
+                             data-filter-status="{% if board.is_completed %}completed{% else %}present{% endif %}"
+                             data-search-text="{{ board.batch.batch_title }} {{ board.timing_display }} {% for st in board.students %}{{ st.student.student_fullname }} {{ st.student.student_username }} {% endfor %}"
+                             data-search-batch="{{ board.batch.batch_id }}"
+                             data-search-timing="{{ board.timing_display }}">
+                            <div class="p-3 rounded h-100" style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2 flex-wrap">
+                                    <div>
+                                        <div class="d-flex align-items-center gap-2 flex-wrap">
+                                            <a href="{% url 'trainer_batch_details' board.batch.batch_id %}" class="fw-bold text-white text-decoration-none">
+                                                {{ board.batch.batch_title }}
+                                            </a>
+                                            {% if board.is_completed %}
+                                                <span class="badge bg-secondary">Completed</span>
+                                            {% else %}
+                                                <span class="badge bg-success">On-Going</span>
+                                            {% endif %}
+                                        </div>
+                                        <div class="text-info small mt-1">
+                                            <i class="bi bi-clock me-1"></i>{{ board.timing_display }}
+                                            <span class="text-secondary ms-2">{{ board.tracked_classes }} class(es) • {{ board.assignment_count }} task(s)</span>
+                                        </div>
+                                    </div>
+                                    <span class="badge bg-primary">{{ board.enrolled_count }} Student(s)</span>
+                                </div>
+
+                                {% if board.top_students %}
+                                    <div class="table-scroll table-scroll-sm">
+                                        <table class="table table-dark table-hover table-sm align-middle mb-0">
+                                            <thead>
+                                                <tr>
+                                                    <th style="width:52px">Rank</th>
+                                                    <th>Student</th>
+                                                    <th>Attendance</th>
+                                                    <th>Assignments</th>
+                                                    <th class="text-end">Overall</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {% for r in board.top_students %}
+                                                    <tr>
+                                                        <td>
+                                                            {% if r.batch_rank == 1 %}
+                                                                <span class="badge bg-warning text-dark fw-bold"><i class="bi bi-trophy-fill me-1"></i>#1</span>
+                                                            {% elif r.batch_rank == 2 %}
+                                                                <span class="badge bg-light text-dark fw-bold">#2</span>
+                                                            {% elif r.batch_rank == 3 %}
+                                                                <span class="badge fw-bold" style="background:#b45309;color:#fff">#3</span>
+                                                            {% else %}
+                                                                <span class="badge bg-secondary">#{{ r.batch_rank }}</span>
+                                                            {% endif %}
+                                                        </td>
+                                                        <td>
+                                                            <a href="{% url 'trainer_student_detail' board.batch.batch_id r.student.student_id %}" class="fw-bold text-white text-decoration-none d-block small">{{ r.student.student_fullname }}</a>
+                                                            <span class="text-secondary" style="font-size:.73rem">@{{ r.student.student_username }}</span>
+                                                        </td>
+                                                        <td class="small">
+                                                            <span class="text-success fw-semibold">{{ r.attendance_pct }}%</span>
+                                                            <span class="text-secondary d-block" style="font-size:.7rem">{{ r.attended_classes }}/{{ r.total_classes }} cls • {{ r.total_minutes }}m</span>
+                                                        </td>
+                                                        <td class="small">
+                                                            {% if r.assignment_max_marks > 0 %}
+                                                                <span class="text-info fw-semibold">{{ r.assignment_pct }}%</span>
+                                                                <span class="text-secondary d-block" style="font-size:.7rem">{{ r.marks_obtained|floatformat:0 }}/{{ r.assignment_max_marks|floatformat:0 }} marks</span>
+                                                            {% else %}
+                                                                <span class="text-secondary">—</span>
+                                                            {% endif %}
+                                                        </td>
+                                                        <td class="text-end">
+                                                            <span class="badge {{ r.perf_badge }}">{{ r.overall_score }}%</span>
+                                                            <span class="text-secondary d-block" style="font-size:.68rem">{{ r.perf_label }}</span>
+                                                        </td>
+                                                    </tr>
+                                                {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                {% else %}
+                                    <p class="text-secondary small mb-0 py-3 text-center">No students allocated to this batch yet.</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        {% else %}
+            <p class="text-secondary small mb-0">No batches have been assigned to you yet.</p>
+        {% endif %}
+    </div>
+
+    <!-- ==========================================================
+         SECTION 2: ON-GOING BATCH STUDENTS
+         ========================================================== -->
+    <div class="glass-card mb-4 border-success" style="border-left:4px solid var(--success) !important">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h4 class="fw-bold mb-0"><i class="bi bi-people-fill text-success me-2"></i>On-Going Batch Students ({{ ongoing_student_rows|length }})</h4>
+                <span class="text-secondary small">Filter between On-Going and Completed batch students. Search by Name, Batch, or Batch Timing.</span>
+            </div>
+            <div class="status-filter-bar" data-filter-target="trainer-ongoing-students-body">
+                <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="present">On Going <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="completed">Completed <span class="pill-count">0</span></button>
+            </div>
+        </div>
+
+        {% if all_student_rows %}
+            <!-- Combinational Search Bar: Student Name + Batch + Batch Timing -->
+            <div class="table-search-bar row g-2 align-items-center mb-3" data-filter-target="trainer-ongoing-students-body">
+                <div class="col-md-4">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                        <input type="text" class="form-control" data-search-field="text"
+                               placeholder="Search student name, @username, or email...">
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select form-select-sm trainer-batch-select" data-search-field="batch" data-search-match="exact">
+                        <option value="">All Batches</option>
+                        {% for b in all_batches %}
+                            <option value="{{ b.batch_id }}" data-timing="{{ b.timing_display_str }}">{{ b.batch_title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select form-select-sm trainer-timing-select" data-search-field="timing" data-search-match="exact">
+                        <option value="">All Batch Timings</option>
+                        {% for tm in all_timings %}
+                            <option value="{{ tm }}">{{ tm }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex align-items-center justify-content-between gap-2">
+                    <span class="text-secondary small search-match-count text-nowrap"></span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary clear-search-btn" disabled>Clear</button>
+                </div>
+                <div class="col-12 selected-batch-timing-banner d-none">
+                    <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded border border-info border-opacity-50 small" style="background:rgba(14,165,233,.1)">
+                        <i class="bi bi-clock-fill text-info"></i>
+                        <span class="text-secondary">Selected Batch Timing:</span>
+                        <strong class="text-white selected-batch-timing-text"></strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-scroll">
+                <table class="table table-dark table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Batch &amp; Timing</th>
+                            <th>Rank</th>
+                            <th>Attendance</th>
+                            <th>Assignments</th>
+                            <th>Overall Performance</th>
+                        </tr>
+                    </thead>
+                    <tbody id="trainer-ongoing-students-body">
+                        {% for r in all_student_rows %}
+                            <tr data-filter-status="{% if r.is_completed %}completed{% else %}present{% endif %}"
+                                data-search-text="{{ r.student.student_fullname }} {{ r.student.student_username }} {{ r.student.student_email }} {{ r.batch.batch_title }} {{ r.timing_display }}"
+                                data-search-batch="{{ r.batch.batch_id }}"
+                                data-search-timing="{{ r.timing_display }}">
+                                <td>
+                                    <a href="{% url 'trainer_student_detail' r.batch.batch_id r.student.student_id %}" class="fw-bold text-white text-decoration-none d-inline-block">{{ r.student.student_fullname }}</a>
+                                    {% if not r.student.is_active %}<span class="badge bg-danger ms-1" style="font-size:.66rem">Deactivated</span>{% endif %}
+                                    <span class="text-secondary small d-block">@{{ r.student.student_username }} • {{ r.student.student_email }}</span>
+                                </td>
+                                <td>
+                                    <a href="{% url 'trainer_batch_details' r.batch.batch_id %}" class="badge bg-primary text-decoration-none me-1">{{ r.batch.batch_title }}</a>
+                                    {% if r.is_completed %}
+                                        <span class="badge bg-secondary" style="font-size:.68rem">Completed</span>
+                                    {% elif r.batch.batch_status == 'started_soon' %}
+                                        <span class="badge bg-info text-dark" style="font-size:.68rem">Started Soon</span>
+                                    {% else %}
+                                        <span class="badge bg-success" style="font-size:.68rem">On Going</span>
+                                    {% endif %}
+                                    <span class="text-info small d-block mt-1"><i class="bi bi-clock me-1"></i>{{ r.timing_display }}</span>
+                                </td>
+                                <td>
+                                    {% if r.batch_rank == 1 %}
+                                        <span class="badge bg-warning text-dark fw-bold"><i class="bi bi-trophy-fill me-1"></i>#1</span>
+                                    {% elif r.batch_rank == 2 %}
+                                        <span class="badge bg-light text-dark fw-bold">#2</span>
+                                    {% elif r.batch_rank == 3 %}
+                                        <span class="badge fw-bold" style="background:#b45309;color:#fff">#3</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">#{{ r.batch_rank }}</span>
+                                    {% endif %}
+                                </td>
+                                <td style="min-width:140px">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress flex-grow-1" style="height:6px;background:rgba(255,255,255,.1)">
+                                            <div class="progress-bar bg-success" style="width:{{ r.attendance_pct }}%"></div>
+                                        </div>
+                                        <span class="small text-white fw-semibold">{{ r.attendance_pct }}%</span>
+                                    </div>
+                                    <span class="text-secondary" style="font-size:.73rem">{{ r.attended_classes }}/{{ r.total_classes }} cls • {{ r.total_minutes }}m</span>
+                                </td>
+                                <td class="small">
+                                    {% if r.assignment_max_marks > 0 %}
+                                        <strong class="text-info d-block">{{ r.assignment_pct }}%</strong>
+                                        <span class="text-secondary" style="font-size:.73rem">{{ r.marks_obtained|floatformat:0 }}/{{ r.assignment_max_marks|floatformat:0 }} marks ({{ r.evaluated_count }}/{{ r.assignment_count }})</span>
+                                    {% else %}
+                                        <span class="text-secondary">No graded tasks</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge {{ r.perf_badge }}">{{ r.overall_score }}% • {{ r.perf_label }}</span>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-secondary small mb-0">No students are currently enrolled in On-Going batches.</p>
+        {% endif %}
+    </div>
+
+    <!-- ==========================================================
+         SECTION 3: COMPLETED BATCH STUDENTS
+         ========================================================== -->
+    <div class="glass-card border-info" style="border-left:4px solid #38bdf8 !important">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h4 class="fw-bold mb-0"><i class="bi bi-patch-check-fill text-info me-2"></i>Completed Batch Students ({{ completed_student_rows|length }})</h4>
+                <span class="text-secondary small">Alumni / students from batches whose status is Completed or all planned sessions are finished.</span>
+            </div>
+        </div>
+
+        {% if completed_student_rows %}
+            <!-- Combinational Search Bar: Student Name + Completed Batch + Batch Timing -->
+            <div class="table-search-bar row g-2 align-items-center mb-3" data-filter-target="trainer-completed-students-body">
+                <div class="col-md-4">
+                    <div class="input-group input-group-sm">
+                        <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                        <input type="text" class="form-control" data-search-field="text"
+                               placeholder="Search completed student name, @username, or email...">
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select form-select-sm trainer-batch-select" data-search-field="batch" data-search-match="exact">
+                        <option value="">All Completed Batches</option>
+                        {% for b in completed_batches %}
+                            <option value="{{ b.batch_id }}" data-timing="{{ b.timing_display_str }}">{{ b.batch_title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-3">
+                    <select class="form-select form-select-sm trainer-timing-select" data-search-field="timing" data-search-match="exact">
+                        <option value="">All Batch Timings</option>
+                        {% for tm in completed_timings %}
+                            <option value="{{ tm }}">{{ tm }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2 d-flex align-items-center justify-content-between gap-2">
+                    <span class="text-secondary small search-match-count text-nowrap"></span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary clear-search-btn" disabled>Clear</button>
+                </div>
+                <div class="col-12 selected-batch-timing-banner d-none">
+                    <div class="d-inline-flex align-items-center gap-2 px-3 py-1 rounded border border-info border-opacity-50 small" style="background:rgba(14,165,233,.1)">
+                        <i class="bi bi-clock-fill text-info"></i>
+                        <span class="text-secondary">Selected Batch Timing:</span>
+                        <strong class="text-white selected-batch-timing-text"></strong>
+                    </div>
+                </div>
+            </div>
+
+            <div class="table-scroll">
+                <table class="table table-dark table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Student</th>
+                            <th>Completed Batch &amp; Timing</th>
+                            <th>Final Rank</th>
+                            <th>Final Attendance</th>
+                            <th>Assignment Score</th>
+                            <th>Overall Performance</th>
+                        </tr>
+                    </thead>
+                    <tbody id="trainer-completed-students-body">
+                        {% for r in completed_student_rows %}
+                            <tr data-filter-status="completed"
+                                data-search-text="{{ r.student.student_fullname }} {{ r.student.student_username }} {{ r.student.student_email }} {{ r.batch.batch_title }} {{ r.timing_display }}"
+                                data-search-batch="{{ r.batch.batch_id }}"
+                                data-search-timing="{{ r.timing_display }}">
+                                <td>
+                                    <a href="{% url 'trainer_student_detail' r.batch.batch_id r.student.student_id %}" class="fw-bold text-white text-decoration-none d-inline-block">{{ r.student.student_fullname }}</a>
+                                    {% if not r.student.is_active %}<span class="badge bg-danger ms-1" style="font-size:.66rem">Deactivated</span>{% endif %}
+                                    <span class="text-secondary small d-block">@{{ r.student.student_username }} • {{ r.student.student_email }}</span>
+                                </td>
+                                <td>
+                                    <a href="{% url 'trainer_batch_details' r.batch.batch_id %}" class="badge bg-secondary text-decoration-none me-1">{{ r.batch.batch_title }}</a>
+                                    <span class="text-info small d-block mt-1"><i class="bi bi-clock me-1"></i>{{ r.timing_display }}</span>
+                                </td>
+                                <td>
+                                    {% if r.batch_rank == 1 %}
+                                        <span class="badge bg-warning text-dark fw-bold"><i class="bi bi-trophy-fill me-1"></i>#1</span>
+                                    {% elif r.batch_rank == 2 %}
+                                        <span class="badge bg-light text-dark fw-bold">#2</span>
+                                    {% elif r.batch_rank == 3 %}
+                                        <span class="badge fw-bold" style="background:#b45309;color:#fff">#3</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary">#{{ r.batch_rank }}</span>
+                                    {% endif %}
+                                </td>
+                                <td style="min-width:140px">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <div class="progress flex-grow-1" style="height:6px;background:rgba(255,255,255,.1)">
+                                            <div class="progress-bar bg-info" style="width:{{ r.attendance_pct }}%"></div>
+                                        </div>
+                                        <span class="small text-white fw-semibold">{{ r.attendance_pct }}%</span>
+                                    </div>
+                                    <span class="text-secondary" style="font-size:.73rem">{{ r.attended_classes }}/{{ r.total_classes }} cls • {{ r.total_minutes }}m</span>
+                                </td>
+                                <td class="small">
+                                    {% if r.assignment_max_marks > 0 %}
+                                        <strong class="text-info d-block">{{ r.assignment_pct }}%</strong>
+                                        <span class="text-secondary" style="font-size:.73rem">{{ r.marks_obtained|floatformat:0 }}/{{ r.assignment_max_marks|floatformat:0 }} marks ({{ r.evaluated_count }}/{{ r.assignment_count }})</span>
+                                    {% else %}
+                                        <span class="text-secondary">No graded tasks</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge {{ r.perf_badge }}">{{ r.overall_score }}% • {{ r.perf_label }}</span>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-secondary small mb-0">No completed batch students yet. Once a batch is marked Completed or all planned sessions finish, its students will automatically appear here.</p>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    document.querySelectorAll('.table-search-bar').forEach(function(bar) {
+        var batchSel = bar.querySelector('.trainer-batch-select');
+        var timingSel = bar.querySelector('.trainer-timing-select');
+        var banner = bar.querySelector('.selected-batch-timing-banner');
+        var bannerText = bar.querySelector('.selected-batch-timing-text');
+        var clearBtn = bar.querySelector('.clear-search-btn');
+        if (!batchSel || !timingSel) return;
+
+        // Snapshot all original timing options so switching back to All Batches restores all timings
+        var originalTimings = Array.prototype.slice.call(timingSel.options).map(function(opt) {
+            return { value: opt.value, text: opt.textContent };
+        });
+
+        function rebuildTimings(selectedTiming) {
+            timingSel.innerHTML = '';
+            if (selectedTiming) {
+                var opt = document.createElement('option');
+                opt.value = selectedTiming;
+                opt.textContent = selectedTiming;
+                opt.selected = true;
+                timingSel.appendChild(opt);
+                timingSel.value = selectedTiming;
+            } else {
+                originalTimings.forEach(function(item) {
+                    var opt = document.createElement('option');
+                    opt.value = item.value;
+                    opt.textContent = item.text;
+                    timingSel.appendChild(opt);
+                });
+                timingSel.value = '';
+            }
+            if (window.LMS && typeof window.LMS.syncSelectUI === 'function') {
+                window.LMS.syncSelectUI(timingSel);
+            }
+        }
+
+        function syncTimingWithBatch() {
+            var chosenOpt = batchSel.options[batchSel.selectedIndex];
+            var batchVal = (batchSel.value || '').trim();
+            var timing = (batchVal && chosenOpt) ? (chosenOpt.getAttribute('data-timing') || '').trim() : '';
+
+            rebuildTimings(timing);
+
+            if (banner && bannerText) {
+                if (batchVal && timing) {
+                    bannerText.textContent = chosenOpt.textContent.trim() + ' — ' + timing;
+                    banner.classList.remove('d-none');
+                } else {
+                    bannerText.textContent = '';
+                    banner.classList.add('d-none');
+                }
+            }
+            timingSel.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+
+        batchSel.addEventListener('change', syncTimingWithBatch);
+        if (clearBtn) {
+            clearBtn.addEventListener('click', function() {
+                setTimeout(function() {
+                    rebuildTimings('');
+                    if (banner) banner.classList.add('d-none');
+                }, 0);
+            });
+        }
+    });
+})();
+</script>
+{% endblock %}

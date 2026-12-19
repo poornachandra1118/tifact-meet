@@ -1,0 +1,191 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ live_class.session_title }} | Trainer Live Classroom</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261219g" />
+</head>
+<body class="meeting-body">
+
+    <!-- Top Header -->
+    <div class="header-bar">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <span class="fs-5 fw-bold text-white">{{ live_class.session_title }}</span>
+            <span class="badge bg-secondary">{{ batch.batch_title }}</span>
+            <span id="timer" class="text-secondary small fw-semibold">00:00:00</span>
+            <span id="ws-status-badge" class="badge bg-warning text-dark">Connecting...</span>
+            <span id="recording-badge" class="recording-badge"><span class="pulsing-dot recording-dot"></span>REC</span>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <span class="text-secondary small d-none d-md-inline">Meeting ID: <code class="text-white">{{ live_class.meeting_id }}</code></span>
+            <button id="end-class-btn" class="btn btn-sm btn-danger">
+                <i class="bi bi-stop-circle-fill me-1"></i>End Class for All
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Room -->
+    <div class="meeting-container">
+        <!-- Video Section -->
+        <div class="video-section">
+            <!-- Live Waiting Students Banner (visible whenever >=1 student is waiting) -->
+            <div id="waiting-alert-bar" class="waiting-alert-bar d-none">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge bg-warning text-dark waiting-badge-pulse">
+                            <i class="bi bi-person-raised-hand me-1"></i><span id="waiting-count-badge">0</span> Waiting to Join
+                        </span>
+                        <span class="small text-white">Allow students one by one into the live class:</span>
+                    </div>
+                    <button id="admit-all-btn" class="btn btn-sm btn-success py-1 px-2">
+                        <i class="bi bi-check2-all me-1"></i>Allow All
+                    </button>
+                </div>
+                <div id="waiting-inline-list" class="d-flex flex-wrap gap-2"></div>
+            </div>
+
+            <!-- Screen Share Stage (shown when screen is being shared) -->
+            <div id="screen-share-stage" class="screen-share-stage d-none">
+                <video id="screen-share-video" autoplay playsinline muted></video>
+                <div class="video-label">
+                    <i class="bi bi-projector-fill text-primary me-1"></i>
+                    <span id="screen-share-label">Screen Share</span>
+                </div>
+            </div>
+
+            <!-- Video Grid -->
+            <div id="video-grid" class="video-grid">
+                <!-- Local Video (Trainer) -->
+                <div class="video-wrapper active-speaker" id="local-video-container">
+                    <video id="local-video" autoplay playsinline muted></video>
+                    <div class="video-label">
+                        <span id="local-username">{{ trainer.trainer_full_name }} (You)</span>
+                        <span class="badge bg-primary ms-1">Trainer</span>
+                        <span id="local-mic-indicator" class="text-danger ms-1 d-none"><i class="bi bi-mic-mute-fill"></i></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Video Controls -->
+            <div class="video-controls">
+                <button id="toggle-mic" class="control-btn" title="Toggle Mic"><i class="bi bi-mic-fill"></i></button>
+                <button id="toggle-video" class="control-btn" title="Toggle Camera"><i class="bi bi-camera-video-fill"></i></button>
+                <button id="share-screen" class="control-btn" title="Share Your Screen with Students"><i class="bi bi-projector-fill"></i></button>
+                <button id="record-class" class="control-btn" title="Record Class Locally"><i class="bi bi-record-circle"></i></button>
+                <button id="allow-students-screen" class="control-btn" title="Manage Student Screen Sharing" data-bs-toggle="modal" data-bs-target="#screenShareModal"><i class="bi bi-shield-lock"></i></button>
+                <button id="leave-class" class="control-btn btn-danger" title="Leave Room (Return to Dashboard)"><i class="bi bi-telephone-x-fill"></i></button>
+            </div>
+        </div>
+
+        <!-- Side Panel -->
+        <div class="side-panel">
+            <div class="side-panel-tabs">
+                <div class="side-panel-tab active" data-target="chat-tab"><i class="bi bi-chat-text-fill me-1"></i>Chat</div>
+                <div class="side-panel-tab" data-target="participants-tab">
+                    <i class="bi bi-people-fill me-1"></i>Peers (<span id="participant-count">1</span>)
+                    <span id="waiting-tab-badge" class="badge bg-warning text-dark ms-1 d-none">0</span>
+                </div>
+                <div class="side-panel-tab" data-target="announcements-tab"><i class="bi bi-megaphone-fill me-1"></i>Announce</div>
+            </div>
+            <div class="side-panel-content">
+                <!-- Chat -->
+                <div id="chat-tab" class="tab-pane h-100 d-flex flex-column">
+                    <div id="chat-message-list" class="chat-message-list overflow-y-auto" style="max-height:calc(100vh - 260px)"></div>
+                    <div class="chat-input-area mt-2">
+                        <div class="input-group">
+                            <input type="text" id="chat-input" class="form-control form-control-sm" placeholder="Send a message to class...">
+                            <button id="send-chat-btn" class="btn btn-sm btn-primary"><i class="bi bi-send-fill"></i></button>
+                        </div>
+                    </div>
+                </div>
+                <!-- Participants & Waiting Lobby -->
+                <div id="participants-tab" class="tab-pane d-none">
+                    <div id="waiting-lobby-section" class="mb-3 d-none">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="text-warning small text-uppercase mb-0">Waiting for Approval</h6>
+                        </div>
+                        <ul id="waiting-lobby-list" class="list-group list-group-flush bg-transparent mb-3"></ul>
+                        <hr class="border-secondary">
+                    </div>
+                    <h6 class="text-secondary small text-uppercase mb-2">In Meeting</h6>
+                    <ul id="participant-list" class="list-group list-group-flush bg-transparent"></ul>
+                </div>
+                <!-- Announcements -->
+                <div id="announcements-tab" class="tab-pane d-none">
+                    <div id="announcement-list" class="mb-3 overflow-y-auto" style="max-height:calc(100vh - 350px)"></div>
+                    <div class="mt-auto">
+                        <label class="form-label text-secondary small">Broadcast Announcement</label>
+                        <textarea id="announcement-input" class="form-control form-control-sm mb-2" rows="3" placeholder="Type announcement details..."></textarea>
+                        <button id="send-announcement-btn" class="btn btn-sm btn-primary w-100">Broadcast</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast for Hand Raise -->
+    <div id="toast-container" class="toast-container position-fixed top-0 end-0 p-3">
+        <div id="handRaiseToast" class="toast align-items-center text-bg-warning border-0" role="alert">
+            <div class="d-flex">
+                <div class="toast-body">
+                    <i class="bi bi-hand-index-thumb-fill me-2"></i>
+                    <strong id="toast-username">Student</strong> raised hand!
+                    <div class="mt-2 pt-2 border-top border-dark">
+                        <button id="toast-allow-btn" class="btn btn-dark btn-sm me-1">Allow Screen Share</button>
+                        <button class="btn btn-outline-dark btn-sm" data-bs-dismiss="toast">Dismiss</button>
+                    </div>
+                </div>
+                <button type="button" class="btn-close me-2 m-auto" data-bs-dismiss="toast"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Screen Share Permission Modal -->
+    <div class="modal fade" id="screenShareModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content border-secondary">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title"><i class="bi bi-shield-lock-fill me-2 text-warning"></i>Screen Share Permissions</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body p-3">
+                    <div class="d-flex justify-content-between align-items-center p-3 mb-3 bg-secondary bg-opacity-25 rounded border border-secondary">
+                        <div>
+                            <h6 class="mb-0">Global Student Screen Sharing</h6>
+                            <small class="text-secondary">Allow all admitted students to share without raising hand</small>
+                        </div>
+                        <div class="form-check form-switch fs-5">
+                            <input class="form-check-input" type="checkbox" id="globalScreenToggle">
+                        </div>
+                    </div>
+                    <h6>Students With Raised Hands</h6>
+                    <div id="modal-student-permissions-list" class="list-group">
+                        <div class="text-secondary small text-center py-2">No student hand-raise requests right now.</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        window.classroomConfig = {
+            meetingKey: "{{ live_class.meeting_id|escapejs }}",
+            userId: "{{ trainer.trainer_id|escapejs }}",
+            username: "{{ trainer.trainer_username|escapejs }}",
+            fullName: "{{ trainer.trainer_full_name|escapejs }}",
+            isTrainer: true,
+            startedAt: "{{ started_iso|escapejs }}",
+            endsAt: "{{ ends_iso|escapejs }}",
+            dashboardUrl: "{% url 'trainer_dashboard' %}"
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{% static 'js/app.js' %}"></script>
+    <script src="{% static 'js/webrtc.js' %}?v=20261219b"></script>
+    <script src="{% static 'js/meeting.js' %}?v=20261219b"></script>
+</body>
+</html>

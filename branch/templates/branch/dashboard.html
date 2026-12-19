@@ -1,0 +1,359 @@
+{% extends 'branch/base_branch.html' %}
+{% load static %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+        <div>
+            <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25 mb-1">
+                <i class="bi bi-shield-lock-fill me-1"></i>Branch-Scoped Dashboard &bull; {{ branch.branch_code }}
+            </span>
+            <h1 class="h2 fw-bold text-gradient mb-1">{{ branch.branch_name }} Dashboard</h1>
+            <p class="text-secondary mb-0">Live statistics strictly for {{ branch.branch_name }}{% if branch.city %} ({{ branch.city }}){% endif %}.</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'branch_students' %}" class="btn btn-sm btn-secondary"><i class="bi bi-person-plus me-1"></i>Add Student</a>
+            <a href="{% url 'branch_batches' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-circle me-1"></i>Create Batch</a>
+        </div>
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- Branch KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Branch Trainers</span>
+                <span class="fs-3 fw-bold text-primary">{{ kpis.total_trainers }}</span>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Branch Batches</span>
+                <span class="fs-3 fw-bold text-info">{{ kpis.total_batches }}</span>
+                <small class="text-secondary d-block">{{ kpis.ongoing_batches }} ongoing / {{ kpis.completed_batches }} done</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Branch Students</span>
+                <span class="fs-3 fw-bold text-success">{{ kpis.total_students }}</span>
+                <small class="text-success d-block">{{ kpis.active_students }} active</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Completed Students</span>
+                <span class="fs-3 fw-bold text-warning">{{ kpis.completed_students }}</span>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Sessions Conducted</span>
+                <span class="fs-3 fw-bold text-white">{{ kpis.sessions_conducted }}</span>
+                <small class="text-secondary d-block">{{ kpis.total_sessions_all }} total</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Avg Attendance</span>
+                <span class="fs-3 fw-bold text-success">{{ kpis.avg_attendance }}%</span>
+                <small class="text-secondary d-block">Hi {{ kpis.highest_attendance }}% / Lo {{ kpis.lowest_attendance }}%</small>
+            </div>
+        </div>
+    </div>
+
+    <!-- Charts & Recent Students -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-5">
+            <div class="glass-card h-100 p-3">
+                <h5 class="fw-bold mb-2"><i class="bi bi-pie-chart-fill text-success me-2"></i>Branch Attendance Distribution</h5>
+                <div style="height:210px;position:relative">
+                    <canvas id="branchAttChart"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="glass-card h-100 p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-mortarboard-fill text-success me-2"></i>Recent Branch Students</h5>
+                    <a href="{% url 'branch_students' %}" class="btn btn-sm btn-outline-secondary">View All</a>
+                </div>
+                {% if recent_students %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead><tr><th>Student</th><th>Email</th><th>Status</th><th>Added</th></tr></thead>
+                        <tbody>
+                            {% for st in recent_students %}
+                            <tr>
+                                <td><a href="{% url 'branch_student_detail' st.student_id %}" class="text-white fw-semibold text-decoration-none">{{ st.student_fullname }}</a> <span class="text-secondary">@{{ st.student_username }}</span></td>
+                                <td class="text-secondary">{{ st.student_email }}</td>
+                                <td>{% if st.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}</td>
+                                <td class="text-secondary">{{ st.created_at|date:"M d, Y" }}</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No students in this branch yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% if active_sessions %}
+    <div class="glass-card mb-4" style="border-left:4px solid var(--success) !important">
+        <h5 class="fw-bold mb-2"><span class="pulsing-dot me-2"></span>Live Sessions in {{ branch.branch_name }}</h5>
+        <div class="row g-2">
+            {% for s in active_sessions %}
+            <div class="col-md-6">
+                <div class="bg-dark bg-opacity-50 p-3 rounded border border-success border-opacity-25">
+                    <strong class="text-white d-block">{{ s.session_title }}</strong>
+                    <span class="text-info small">{{ s.batch__batch_title }} &bull; {{ s.batch__trainer__trainer_full_name }}</span>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Batch Planning: Subcourse-Wise Pending Students & Common Multi-Subcourse Waiting Students -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-7">
+            <div class="glass-card h-100" style="border-left:4px solid #f59e0b !important">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold mb-0"><i class="bi bi-layers-fill text-warning me-2"></i>Subcourse-Wise Students Still Not Completed</h5>
+                        <span class="text-secondary small">Waiting (unallocated) &amp; ongoing students per subcourse in {{ branch.branch_name }} to help plan new batches.</span>
+                    </div>
+                    <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25">
+                        {{ subcourse_demand.total_waiting_students }} Student(s) Waiting
+                    </span>
+                </div>
+                {% if subcourse_demand.subcourse_rows %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-hover table-sm align-middle mb-0 small">
+                        <thead>
+                            <tr>
+                                <th>Subcourse</th>
+                                <th>Waiting (Unallocated)</th>
+                                <th>Ongoing</th>
+                                <th>Not Completed</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in subcourse_demand.subcourse_rows %}
+                            <tr>
+                                <td class="fw-semibold text-white">{{ row.name }}</td>
+                                <td>
+                                    {% if row.waiting_count %}
+                                    <span class="badge bg-warning text-dark me-1">{{ row.waiting_count }} Waiting</span>
+                                    <div class="mt-1 d-flex flex-wrap gap-1">
+                                        {% for st in row.waiting_students %}
+                                        <a href="{% url 'branch_student_detail' st.student_id %}" class="badge bg-dark border border-warning border-opacity-50 text-light text-decoration-none" style="font-size:.68rem">{{ st.full_name }}</a>
+                                        {% endfor %}
+                                    </div>
+                                    {% else %}
+                                    <span class="text-secondary">0</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if row.ongoing_count %}
+                                    <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25">{{ row.ongoing_count }} Ongoing</span>
+                                    {% else %}
+                                    <span class="text-secondary">0</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="badge bg-primary">{{ row.not_completed_count }}</span></td>
+                                <td>
+                                    {% if row.waiting_count %}
+                                    <a href="{% url 'branch_batches' %}?open_create=1&preselect_subcourses={{ row.subcourse_id }}&preselect_students={{ row.waiting_student_ids_csv }}" class="btn btn-sm btn-outline-warning py-0 px-2 text-nowrap" title="Create batch with waiting students for {{ row.name }}">
+                                        <i class="bi bi-plus-circle me-1"></i>Create Batch
+                                    </a>
+                                    {% else %}
+                                    <span class="text-secondary">In Batch</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No pending or unallocated subcourses found for active students in {{ branch.branch_name }}.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="col-lg-5">
+            <div class="glass-card h-100" style="border-left:4px solid #38bdf8 !important">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold mb-0"><i class="bi bi-people-fill text-info me-2"></i>Common Students Waiting for Multiple Subcourses</h5>
+                        <span class="text-secondary small">Students waiting for 2+ subcourses &amp; shared subcourse groups ready to batch together.</span>
+                    </div>
+                </div>
+
+                {% if subcourse_demand.common_waiting_groups %}
+                <div class="mb-3">
+                    <h6 class="text-info small text-uppercase fw-bold mb-2"><i class="bi bi-stars me-1"></i>Common Waiting Groups (Ready to Batch)</h6>
+                    <div class="d-flex flex-column gap-2">
+                        {% for grp in subcourse_demand.common_waiting_groups %}
+                        <div class="p-2 rounded border border-info border-opacity-50 bg-dark bg-opacity-75 small">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                <div class="d-flex flex-wrap gap-1">
+                                    {% for sc_name in grp.subcourse_names %}
+                                    <span class="badge bg-warning text-dark">{{ sc_name }}</span>
+                                    {% endfor %}
+                                </div>
+                                <a href="{% url 'branch_batches' %}?open_create=1&preselect_subcourses={{ grp.subcourse_ids_csv }}&preselect_students={{ grp.student_ids_csv }}" class="btn btn-sm btn-info text-dark fw-semibold py-0 px-2 text-nowrap">
+                                    <i class="bi bi-plus-circle me-1"></i>Create Batch ({{ grp.student_count }})
+                                </a>
+                            </div>
+                            <div class="text-secondary mt-1">
+                                <strong class="text-white">{{ grp.student_count }} common student(s):</strong>
+                                {% for st in grp.students %}
+                                <a href="{% url 'branch_student_detail' st.student_id %}" class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 text-decoration-none me-1">{{ st.full_name }}</a>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
+
+                <h6 class="text-secondary small text-uppercase fw-bold mb-2">Students Waiting for Multiple Subcourses ({{ subcourse_demand.multi_waiting_students|length }})</h6>
+                {% if subcourse_demand.multi_waiting_students %}
+                <div class="table-scroll" style="max-height:220px">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead><tr><th>Student</th><th>Waiting Subcourses</th></tr></thead>
+                        <tbody>
+                            {% for st in subcourse_demand.multi_waiting_students %}
+                            <tr>
+                                <td class="text-nowrap">
+                                    <a href="{% url 'branch_student_detail' st.student_id %}" class="text-white fw-semibold text-decoration-none d-block">{{ st.full_name }}</a>
+                                    <span class="text-secondary" style="font-size:.7rem">@{{ st.username }} &bull; {{ st.waiting_count }} waiting</span>
+                                </td>
+                                <td>
+                                    {% for sc in st.waiting_subcourses %}
+                                    <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25 me-1 mb-1">{{ sc.name }}</span>
+                                    {% endfor %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No students are currently waiting for multiple subcourses in {{ branch.branch_name }}.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Branch Batches Overview -->
+    <div class="glass-card">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <h5 class="fw-bold mb-0"><i class="bi bi-collection-fill text-primary me-2"></i>{{ branch.branch_name }} Batches ({{ batch_records|length }})</h5>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="status-filter-bar" data-filter-target="branch-dash-batches-body">
+                    <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                    <button type="button" class="filter-pill" data-filter-value="ongoing">Ongoing <span class="pill-count">0</span></button>
+                    <button type="button" class="filter-pill" data-filter-value="completed">Completed <span class="pill-count">0</span></button>
+                </div>
+                <a href="{% url 'branch_batches' %}" class="btn btn-sm btn-primary">Manage Batches</a>
+            </div>
+        </div>
+        {% if batch_records %}
+        <div class="table-search-bar row g-2 align-items-center mb-3" data-filter-target="branch-dash-batches-body">
+            <div class="col-md-6">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                    <input type="text" class="form-control" data-search-field="text" placeholder="Search batch name, course, trainer, or timing...">
+                </div>
+            </div>
+            <div class="col-md-6 d-flex align-items-center justify-content-md-end gap-2">
+                <span class="text-secondary small search-match-count text-nowrap"></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary clear-search-btn" disabled>Clear</button>
+            </div>
+        </div>
+        <div class="table-scroll">
+            <table class="table table-dark table-hover align-middle mb-0 small">
+                <thead><tr><th>Batch &amp; Course</th><th>Status</th><th>Trainer</th><th>Students</th><th>Sessions</th><th>Attendance</th><th>Action</th></tr></thead>
+                <tbody id="branch-dash-batches-body">
+                    {% for rec in batch_records %}
+                    <tr data-filter-status="{% if rec.batch.batch_status == 'completed' %}completed{% else %}ongoing{% endif %}"
+                        data-search-text="{{ rec.batch.batch_title }} {{ rec.batch.course.course_title }} {{ rec.batch.trainer.trainer_full_name }} {{ rec.batch.batch_timing|default:'' }}">
+                        <td>
+                            <a href="{% url 'branch_batch_detail' rec.batch.batch_id %}" class="fw-bold text-white text-decoration-none">{{ rec.batch.batch_title }}</a>
+                            <span class="text-secondary d-block">{{ rec.batch.course.course_title }} &bull; {{ rec.batch.batch_timing|default:"" }}</span>
+                        </td>
+                        <td>
+                            {% if rec.batch.batch_status == 'completed' %}
+                                <span class="badge bg-secondary"><i class="bi bi-check-circle-fill me-1"></i>Completed</span>
+                            {% elif not rec.batch.is_active %}
+                                <span class="badge bg-danger"><i class="bi bi-pause-circle-fill me-1"></i>Deactivated</span>
+                            {% elif rec.batch.batch_status == 'started_soon' %}
+                                <span class="badge bg-info text-dark">Started Soon</span>
+                            {% else %}
+                                <span class="badge bg-success">Ongoing</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ rec.batch.trainer.trainer_full_name }}</td>
+                        <td><span class="badge bg-primary">{{ rec.enrolled_count }}</span></td>
+                        <td>{{ rec.completed_count }} / {{ rec.planned_sessions }}</td>
+                        <td><span class="text-success fw-semibold">{{ rec.avg_attendance_rate }}%</span></td>
+                        <td><a href="{% url 'branch_batch_detail' rec.batch.batch_id %}" class="btn btn-sm btn-outline-primary py-0 px-2" title="View Batch"><i class="bi bi-eye-fill"></i></a></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-secondary small mb-0">No batches created in {{ branch.branch_name }} yet.</p>
+        {% endif %}
+    </div>
+</main>
+{{ chart_payload|json_script:"branch-dash-chart-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function() {
+    const el = document.getElementById('branch-dash-chart-data');
+    if (!el || typeof Chart === 'undefined') return;
+    const data = JSON.parse(el.textContent);
+    const ctx = document.getElementById('branchAttChart');
+    if (!ctx) return;
+    const counts = data.attendance_status_counts || [0, 0, 0, 0];
+    const hasAny = counts.some(v => v > 0);
+    new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+            labels: hasAny ? data.attendance_status_labels : ['No Records'],
+            datasets: [{
+                data: hasAny ? counts : [1],
+                backgroundColor: hasAny ? ['#10b981', '#f59e0b', '#38bdf8', '#ef4444'] : ['#334155'],
+                borderWidth: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '62%',
+            plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 12 } } }
+        }
+    });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,344 @@
+{% extends 'student/Base.html' %}
+{% load static %}
+
+{% block title %}{{ batch.batch_title }} | Student Portal{% endblock %}
+
+{% block main %}
+<main class="sp-main">
+    <div class="mb-2">
+        <a href="{% url 'student_dashboard' %}" class="small fw-semibold text-secondary text-decoration-none">
+            <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+        </a>
+    </div>
+
+    <div class="sp-page-header">
+        <div>
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                <h1 class="sp-page-title mb-0">{{ batch.batch_title }}</h1>
+                <span class="sp-badge sp-badge-indigo">{{ batch.course.course_title }}</span>
+                {% if batch.branch %}
+                    <span class="sp-badge sp-badge-sky"><i class="bi bi-diagram-3-fill"></i> {{ batch.branch.branch_name }}</span>
+                {% endif %}
+                {% if is_completed_batch %}
+                    <span class="sp-badge sp-badge-sky"><i class="bi bi-patch-check-fill"></i> Completed</span>
+                {% else %}
+                    <span class="sp-badge sp-badge-emerald">{{ batch.get_batch_status_display }}</span>
+                {% endif %}
+            </div>
+            <p class="sp-page-subtitle">
+                Trainer: <strong class="text-dark">{{ batch.trainer.trainer_full_name }}</strong>
+                {% if batch_timing %} &bull; <span class="text-primary fw-semibold"><i class="bi bi-clock me-1"></i>{{ batch_timing }}</span>{% endif %}
+                {% if batch.batch_descriptions %} &bull; {{ batch.batch_descriptions }}{% endif %}
+            </p>
+        </div>
+        {% if active_session %}
+            <a href="{% url 'student_meeting_room' active_session.meeting_id %}" class="sp-btn-emerald">
+                <span class="sp-pulse-dot" style="background:#ffffff"></span> Join Live Class
+            </a>
+        {% endif %}
+    </div>
+
+    {% if is_completed_batch %}
+        <div class="alert alert-info py-2 px-3 small mb-4">
+            <i class="bi bi-patch-check-fill me-2"></i>
+            <strong>Completed Batch:</strong> This batch has been completed. You can review all subcourses, class attendance records, past assignment submissions, grades, and exam scores below.
+        </div>
+    {% endif %}
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Batch Summary Strip for Student -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Your Attendance</span>
+                    <span class="sp-kpi-value text-success">{{ student_att_summary.avg_pct }}%</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-emerald-soft);color:var(--sp-emerald)"><i class="bi bi-graph-up-arrow"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Classes Attended</span>
+                    <span class="sp-kpi-value text-primary">{{ student_att_summary.attended }} <span class="fs-6 text-secondary fw-semibold">/ {{ student_att_summary.total_classes }}</span></span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-primary-soft);color:var(--sp-primary)"><i class="bi bi-calendar2-check-fill"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Total Learning Time</span>
+                    <span class="sp-kpi-value" style="color:var(--sp-sky)">{{ student_att_summary.total_minutes }}m</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-sky-soft);color:var(--sp-sky)"><i class="bi bi-stopwatch-fill"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Exams Attempted</span>
+                    <span class="sp-kpi-value" style="color:var(--sp-amber)">{{ student_att_summary.exam_count }}{% if student_att_summary.exam_count > 0 %} <span class="fs-6 text-secondary fw-semibold">({{ student_att_summary.exam_avg_pct }}% avg)</span>{% endif %}</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-amber-soft);color:var(--sp-amber)"><i class="bi bi-award-fill"></i></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <!-- Batch Subcourses & Completed Topics -->
+            {% if curriculum and curriculum.subcourse_items %}
+                <section class="sp-card mb-4" style="border-left: 4px solid #0284c7;">
+                    <div class="sp-card-header">
+                        <div>
+                            <h2 class="sp-card-title"><i class="bi bi-layers-fill text-info"></i> Course Subcourses &amp; Completed Topics</h2>
+                            <p class="small text-secondary mb-0 mt-1">{{ curriculum.completed_subcourses_count }}/{{ curriculum.total_subcourses }} subcourse(s) completed &bull; {{ curriculum.total_activated_topics }} topic exam(s) available</p>
+                        </div>
+                        <a href="{% url 'student_examination' %}?batch_id={{ batch.batch_id }}" class="sp-btn-sky">
+                            <i class="bi bi-ui-checks-grid"></i> Open Examinations
+                        </a>
+                    </div>
+                    <div class="row g-3 mb-3">
+                        {% for sc in curriculum.subcourse_items %}
+                            <div class="col-md-6">
+                                <div class="sp-subcourse-card {% if sc.is_completed %}is-done{% endif %}">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <strong class="small">{{ sc.subcourse.name }}</strong>
+                                        {% if sc.is_completed %}
+                                            <span class="sp-badge sp-badge-emerald"><i class="bi bi-check-circle-fill"></i> Completed</span>
+                                        {% else %}
+                                            <span class="sp-badge sp-badge-indigo">{{ sc.activated_count }}/{{ sc.total_topics }} Topics</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="sp-progress-track">
+                                        <div class="sp-progress-fill {% if sc.is_completed %}is-done{% endif %}" style="width:{{ sc.progress_pct }}%"></div>
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                    {% if curriculum.completed_topics %}
+                        <div class="small fw-bold text-secondary text-uppercase mb-2" style="font-size:.7rem;letter-spacing:.05em">Activated / Completed Topics</div>
+                        <div class="d-flex flex-wrap gap-2">
+                            {% for act in curriculum.completed_topics %}
+                                <a href="{% url 'student_take_exam' act.activation_id %}" class="sp-badge sp-badge-emerald text-decoration-none py-1 px-2">
+                                    <i class="bi bi-check-circle-fill"></i> {{ act.topic.subcourse.name }}: {{ act.topic.title }}
+                                </a>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                </section>
+            {% endif %}
+
+            <!-- Assignments -->
+            <section class="sp-card mb-4">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title"><i class="bi bi-file-earmark-text-fill text-primary"></i> Assignments</h2>
+                    <div class="sp-filter-bar" data-filter-target="assignmentsAccordion">
+                        <button type="button" class="sp-filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                        <button type="button" class="sp-filter-pill" data-filter-value="pending">Pending <span class="pill-count">0</span></button>
+                        <button type="button" class="sp-filter-pill" data-filter-value="submitted">Submitted <span class="pill-count">0</span></button>
+                        <button type="button" class="sp-filter-pill" data-filter-value="completed">Graded <span class="pill-count">0</span></button>
+                    </div>
+                </div>
+                {% if assignment_items %}
+                    <div class="accordion sp-accordion" id="assignmentsAccordion">
+                        {% for item in assignment_items %}
+                            {% with a=item.assignment sub=item.submission %}
+                            <div class="accordion-item" data-filter-status="{% if sub and sub.submitted_status == 'evaluated' %}completed{% elif sub %}submitted{% else %}pending{% endif %}">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseS{{ forloop.counter }}">
+                                        <div class="d-flex w-100 justify-content-between align-items-center flex-wrap gap-2 pe-3">
+                                            <div>
+                                                <strong class="d-block">{{ a.assignment_title }}</strong>
+                                                <span class="small text-secondary">Due: {{ a.due_date|date:"M d, Y H:i" }} &bull; Max Marks: {{ a.total_marks }}</span>
+                                            </div>
+                                            {% if sub %}
+                                                {% if sub.submitted_status == 'evaluated' %}
+                                                    <span class="sp-badge sp-badge-emerald">Graded: {{ sub.marks_obtained }}/{{ a.total_marks }} ({{ sub.grade }})</span>
+                                                {% else %}
+                                                    <span class="sp-badge sp-badge-indigo">Submitted</span>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="sp-badge sp-badge-amber">Pending</span>
+                                            {% endif %}
+                                        </div>
+                                    </button>
+                                </h2>
+                                <div id="collapseS{{ forloop.counter }}" class="accordion-collapse collapse" data-bs-parent="#assignmentsAccordion">
+                                    <div class="accordion-body">
+                                        <div class="mb-3">
+                                            <div class="small fw-bold text-secondary mb-1">Instructions:</div>
+                                            <p class="small text-dark mb-2">{{ a.question }}</p>
+                                            {% if a.attachment_file %}
+                                                <a href="{{ a.attachment_file.url }}" target="_blank" class="sp-btn-sky py-1 px-2" style="font-size:.78rem">
+                                                    <i class="bi bi-paperclip"></i> Download Assignment File
+                                                </a>
+                                            {% endif %}
+                                        </div>
+                                        <hr class="my-3">
+                                        <div class="row g-3">
+                                            <div class="col-md-7">
+                                                <h6 class="fw-bold mb-2">Your Submission</h6>
+                                                {% if sub %}
+                                                    <div class="p-3 rounded-3 border bg-light mb-3 small">
+                                                        {% if sub.task_file %}
+                                                            <span class="d-block text-secondary">Submitted file:</span>
+                                                            <a href="{{ sub.task_file.url }}" target="_blank" class="text-primary d-block my-1 text-decoration-none fw-semibold"><i class="bi bi-file-earmark-arrow-down me-1"></i>{{ sub.task_file.name }}</a>
+                                                        {% endif %}
+                                                        {% if sub.task_github_link %}
+                                                            <a href="{{ sub.task_github_link }}" target="_blank" class="text-primary d-block my-1 text-decoration-none fw-semibold"><i class="bi bi-github me-1"></i>{{ sub.task_github_link }}</a>
+                                                        {% endif %}
+                                                        {% if sub.submission_text %}
+                                                            <p class="text-dark mt-2 mb-1">{{ sub.submission_text }}</p>
+                                                        {% endif %}
+                                                        <span class="d-block text-secondary">Submitted at: {{ sub.submitted_at|date:"M d, Y H:i" }} (Attempt #{{ sub.attempt_number }})</span>
+                                                    </div>
+                                                {% endif %}
+
+                                                {% if not is_completed_batch %}
+                                                    {% if not sub or a.allow_resubmission or sub.submitted_status != 'evaluated' %}
+                                                        <form method="post" action="{% url 'student_submit_assignment' a.assignment_id %}" enctype="multipart/form-data">
+                                                            {% csrf_token %}
+                                                            <div class="mb-2">
+                                                                <label class="form-label text-secondary small fw-semibold">{% if sub %}Replace / Upload New File{% else %}Upload Submission File{% endif %}</label>
+                                                                <input type="file" name="task_file" class="form-control form-control-sm sp-input">
+                                                            </div>
+                                                            <div class="mb-2">
+                                                                <input type="url" name="task_github_link" class="form-control form-control-sm sp-input" placeholder="GitHub repository URL (optional)">
+                                                            </div>
+                                                            <div class="mb-2">
+                                                                <textarea name="submission_text" class="form-control form-control-sm sp-input" rows="2" placeholder="Notes or answer (optional)"></textarea>
+                                                            </div>
+                                                            <button type="submit" class="sp-btn-primary">
+                                                                <i class="bi bi-upload"></i> {% if sub %}Resubmit{% else %}Submit Work{% endif %}
+                                                            </button>
+                                                        </form>
+                                                    {% endif %}
+                                                {% endif %}
+                                            </div>
+                                            <div class="col-md-5">
+                                                <h6 class="fw-bold mb-2">Grades &amp; Feedback</h6>
+                                                {% if sub and sub.submitted_status == 'evaluated' %}
+                                                    <div class="p-3 rounded-3 border" style="background:var(--sp-emerald-soft);border-color:var(--sp-emerald-border) !important">
+                                                        <span class="d-block text-secondary small">Score:</span>
+                                                        <h4 class="fw-bold text-success mb-2">{{ sub.marks_obtained }} / {{ a.total_marks }} <small>({{ sub.grade }})</small></h4>
+                                                        <span class="d-block text-secondary small">Feedback:</span>
+                                                        <p class="small mb-0 text-dark">{{ sub.feedback|default:"No feedback provided." }}</p>
+                                                    </div>
+                                                {% elif sub %}
+                                                    <div class="p-3 rounded-3 border bg-light text-center py-4">
+                                                        <i class="bi bi-clock-history fs-2 text-warning mb-2 d-block"></i>
+                                                        <span class="text-secondary small">Your work is pending grading by the trainer.</span>
+                                                    </div>
+                                                {% else %}
+                                                    <div class="p-3 rounded-3 border bg-light text-center py-4">
+                                                        <i class="bi bi-file-earmark-excel fs-2 text-danger mb-2 d-block"></i>
+                                                        <span class="text-secondary small">No submission recorded yet.</span>
+                                                    </div>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            {% endwith %}
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-0">No assignments posted in this batch yet.</p>
+                {% endif %}
+            </section>
+
+            <!-- Class History -->
+            <section class="sp-card">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title"><i class="bi bi-clock-history text-secondary"></i> Class History</h2>
+                    <div class="sp-filter-bar" data-filter-target="student-class-history-body">
+                        <button type="button" class="sp-filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                        <button type="button" class="sp-filter-pill" data-filter-value="present">Present <span class="pill-count">0</span></button>
+                        <button type="button" class="sp-filter-pill" data-filter-value="future">Future <span class="pill-count">0</span></button>
+                        <button type="button" class="sp-filter-pill" data-filter-value="completed">Completed <span class="pill-count">0</span></button>
+                    </div>
+                </div>
+                {% if class_history %}
+                    <div class="table-responsive">
+                        <table class="sp-table">
+                            <thead>
+                                <tr>
+                                    <th>Class Title</th>
+                                    <th>Date</th>
+                                    <th>Session Status</th>
+                                    <th>Your Attendance</th>
+                                </tr>
+                            </thead>
+                            <tbody id="student-class-history-body">
+                                {% for row in class_history %}
+                                    <tr data-filter-status="{% if row.live_class.status == 'active' %}present{% elif row.live_class.status == 'scheduled' %}future{% else %}completed{% endif %}">
+                                        <td class="fw-semibold">{{ row.live_class.session_title }}</td>
+                                        <td class="text-secondary">{{ row.live_class.scheduled_date|date:"M d, Y" }}</td>
+                                        <td>
+                                            {% if row.live_class.status == 'active' %}
+                                                <a href="{% url 'student_meeting_room' row.live_class.meeting_id %}" class="sp-badge sp-badge-emerald text-decoration-none">Active — Join</a>
+                                            {% elif row.live_class.status == 'scheduled' %}
+                                                <span class="sp-badge sp-badge-indigo">Scheduled</span>
+                                            {% else %}
+                                                <span class="sp-badge sp-badge-slate">{{ row.live_class.get_status_display }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if row.attendance %}
+                                                <span class="sp-badge sp-badge-sky">{{ row.attendance.get_attendance_status_display }} ({{ row.attendance.total_attended_minutes }}m)</span>
+                                            {% else %}
+                                                <span class="text-secondary small">&mdash;</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-0">No live sessions have been conducted yet.</p>
+                {% endif %}
+            </section>
+        </div>
+
+        <!-- Right Column: Classmates -->
+        <div class="col-lg-4">
+            <section class="sp-card">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title"><i class="bi bi-people-fill text-primary"></i> Classmates</h2>
+                    <span class="sp-badge sp-badge-indigo">{{ classmates|length }} Student(s)</span>
+                </div>
+                <p class="small text-secondary mb-3">Other students enrolled in this batch with you.</p>
+                {% if classmates %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for cm in classmates %}
+                            <div class="sp-rail-item d-flex align-items-center gap-3">
+                                <span class="sp-avatar-circle" style="background:linear-gradient(135deg,#4f46e5,#0ea5e9)">{{ cm.student.student_fullname|slice:":2"|upper }}</span>
+                                <div class="min-w-0">
+                                    <strong class="d-block small text-truncate">{{ cm.student.student_fullname }}</strong>
+                                    <span class="small text-secondary d-block text-truncate">@{{ cm.student.student_username }} &bull; {{ cm.student.student_email }}</span>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-0">No other classmates enrolled yet.</p>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</main>
+{% endblock %}

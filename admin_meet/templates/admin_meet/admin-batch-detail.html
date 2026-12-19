@@ -1,0 +1,986 @@
+{% extends 'admin_meet/Base.html' %}
+{% load static %}
+
+{% block title %}{{ batch.batch_title }} — Batch Records | Institute Admin{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <a href="{% url 'admin_panel_batches' %}" class="text-secondary text-decoration-none small mb-2 d-inline-block">
+                <i class="bi bi-arrow-left me-1"></i>Back to Batches
+            </a>
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <h1 class="h2 fw-bold text-white mb-0">{{ batch.batch_title }}</h1>
+                <span class="badge bg-primary">{{ batch.course.course_title }}</span>
+                {% if batch.branch %}
+                    <span class="badge bg-info text-dark"><i class="bi bi-diagram-3-fill me-1"></i>{{ batch.branch.branch_name }}</span>
+                {% else %}
+                    <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25">No Branch Assigned</span>
+                {% endif %}
+                {% if batch.batch_status == 'completed' %}
+                    <span class="badge bg-secondary"><i class="bi bi-lock-fill me-1"></i>Completed &bull; Read-Only</span>
+                {% elif not batch.is_active %}
+                    <span class="badge bg-danger"><i class="bi bi-pause-circle-fill me-1"></i>Deactivated</span>
+                {% else %}
+                    <span class="badge bg-secondary">{{ batch.get_batch_status_display }}</span>
+                {% endif %}
+            </div>
+            {% if not batch.is_active and batch.deactivation_reason %}
+                <div class="alert alert-warning py-1 px-3 small mt-2 mb-0 d-inline-block">
+                    <i class="bi bi-chat-left-text me-1"></i><strong>Deactivation Reason:</strong> {{ batch.deactivation_reason }}
+                </div>
+            {% endif %}
+            <p class="text-secondary small mb-0 mt-1">
+                Trainer: <strong class="text-white">{{ batch.trainer.trainer_full_name }}</strong>
+                {% if batch.batch_timing %} • <span class="text-info"><i class="bi bi-clock me-1"></i>{{ batch.batch_timing }}</span>{% endif %}
+            </p>
+        </div>
+        <div class="col-md-4 text-md-end mt-3 mt-md-0 d-flex justify-content-md-end gap-2">
+            {% if batch.batch_status != 'completed' %}
+                <button class="btn btn-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#editBatchModal">
+                    <i class="bi bi-pencil-fill me-1"></i>Edit Batch
+                </button>
+            {% endif %}
+            <a href="{% url 'admin_panel_attendance' %}?batch_id={{ batch.batch_id }}" class="btn btn-primary btn-sm">
+                <i class="bi bi-clipboard-check me-1"></i>Attendance
+            </a>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Batch KPI Metrics Strip -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Students Allocated</span>
+                <span class="fs-3 fw-bold text-primary">{{ metrics.enrolled_count }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Sessions Completed</span>
+                <span class="fs-3 fw-bold text-white">{{ metrics.completed_count }}</span>
+                {% if metrics.planned_sessions > 0 %}
+                    <span class="text-secondary small">/ {{ metrics.planned_sessions }} ({{ metrics.progress_pct }}%)</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Avg Duration / Session</span>
+                <span class="fs-3 fw-bold text-warning">{{ metrics.avg_duration_min }}m</span>
+                <span class="text-secondary small d-block">Total: {{ metrics.total_duration_label }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Approx. End Date</span>
+                {% if metrics.approx_end_date %}
+                    <span class="fs-5 fw-bold text-info d-block mt-1">{{ metrics.approx_end_date|date:"M d, Y" }}</span>
+                {% else %}
+                    <span class="fs-5 fw-bold text-secondary d-block mt-1">Not Set</span>
+                {% endif %}
+                <span class="text-secondary small">{{ metrics.approx_end_note }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Avg Attendance Rate</span>
+                <span class="fs-3 fw-bold text-success">{{ metrics.avg_attendance_rate }}%</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Subcourses & Completed Topics Progress Card -->
+        <div class="col-12">
+            <div class="glass-card border-info" style="border-left:4px solid #38bdf8 !important">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h4 class="fw-bold mb-0"><i class="bi bi-layers-fill text-info me-2"></i>Batch Subcourses &amp; Completed Topics</h4>
+                        <span class="text-secondary small">
+                            {{ curriculum.completed_subcourses_count }} of {{ curriculum.total_subcourses }} subcourse(s) completed • {{ curriculum.total_activated_topics }} topic(s) activated by trainer
+                        </span>
+                    </div>
+                    {% if batch.batch_status != 'completed' %}
+                        <button class="btn btn-sm btn-outline-info" data-bs-toggle="modal" data-bs-target="#editBatchModal">
+                            <i class="bi bi-pencil-square me-1"></i>Edit Subcourses
+                        </button>
+                    {% endif %}
+                </div>
+
+                {% if curriculum.subcourse_items %}
+                    <div class="row g-3 scroll-panel-sm">
+                        {% for sc in curriculum.subcourse_items %}
+                            <div class="col-md-6 col-xl-4">
+                                <div class="p-3 rounded h-100" style="background:rgba(255,255,255,.03);border:1px solid {% if sc.is_completed %}rgba(16,185,129,.45){% else %}rgba(255,255,255,.1){% endif %};">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <strong class="text-white">{{ sc.subcourse.name }}</strong>
+                                        {% if sc.is_completed %}
+                                            <span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>Completed</span>
+                                        {% else %}
+                                            <span class="badge bg-primary">{{ sc.activated_count }}/{{ sc.total_topics }} Topics</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="progress mb-2" style="height:6px;background:rgba(255,255,255,.1)">
+                                        <div class="progress-bar {% if sc.is_completed %}bg-success{% else %}bg-info{% endif %}" style="width:{{ sc.progress_pct }}%"></div>
+                                    </div>
+                                    {% if sc.activated_topics %}
+                                        <div class="small text-secondary mb-1">Completed Topics:</div>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            {% for act in sc.activated_topics %}
+                                                <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25" style="font-size:.68rem">
+                                                    <i class="bi bi-check2 me-1"></i>{{ act.topic.title }}
+                                                </span>
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <span class="text-secondary small">No topics activated by trainer yet.</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    {% if batch.batch_status == 'completed' %}
+                        <p class="text-secondary small mb-0">No subcourses were mapped to this completed batch.</p>
+                    {% else %}
+                        <p class="text-secondary small mb-0">No subcourses mapped to this batch yet. Click <strong>Edit Subcourses</strong> to allocate subcourses like HTML, CSS, JavaScript, Python, Django, or MySQL.</p>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Left Column: Session Records & Student-wise Attendance -->
+        <div class="col-lg-8">
+            <!-- Session-Wise Duration & Records -->
+            <div class="glass-card mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h4 class="fw-bold mb-0"><i class="bi bi-clock-history text-primary me-2"></i>Session-Wise Duration &amp; Records</h4>
+                        <span class="text-secondary small">Exact duration taken per session and attendance counts.</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <div class="status-filter-bar" data-filter-target="admin-batch-sessions-body">
+                            <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                            <button type="button" class="filter-pill" data-filter-value="present">Present <span class="pill-count">0</span></button>
+                            <button type="button" class="filter-pill" data-filter-value="future">Future <span class="pill-count">0</span></button>
+                            <button type="button" class="filter-pill" data-filter-value="completed">Completed <span class="pill-count">0</span></button>
+                        </div>
+                        {% if batch.batch_status != 'completed' %}
+                            <button class="btn btn-sm btn-secondary" data-bs-toggle="modal" data-bs-target="#scheduleSessionModal">
+                                <i class="bi bi-calendar-plus me-1"></i>Schedule
+                            </button>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {% if session_rows %}
+                    <div class="table-scroll">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Session</th>
+                                    <th>Date &amp; Time</th>
+                                    <th>Duration</th>
+                                    <th>Status</th>
+                                    <th>Attendance</th>
+                                    <th>Manage</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-batch-sessions-body">
+                                {% for row in session_rows %}
+                                    <tr data-filter-status="{% if row.live_class.status == 'active' %}present{% elif row.live_class.status == 'scheduled' %}future{% else %}completed{% endif %}">
+                                        <td class="fw-semibold text-white">{{ row.live_class.session_title }}</td>
+                                        <td class="small">
+                                            {{ row.live_class.scheduled_date|date:"M d, Y" }}
+                                            <span class="text-secondary d-block">
+                                                {% if row.live_class.actual_start_time %}
+                                                    Actual: {{ row.live_class.actual_start_time|date:"H:i" }}{% if row.live_class.actual_end_time %} – {{ row.live_class.actual_end_time|date:"H:i" }}{% endif %}
+                                                {% else %}
+                                                    Sched: {{ row.live_class.starting_time|time:"H:i" }} – {{ row.live_class.ending_time|time:"H:i" }}
+                                                {% endif %}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-info text-dark">{{ row.duration_min }} min</span>
+                                            <span class="text-secondary d-block" style="font-size:.7rem">{% if row.is_actual %}Actual{% else %}Planned{% endif %}</span>
+                                        </td>
+                                        <td>
+                                            {% if row.live_class.status == 'active' %}
+                                                <span class="badge bg-success">Active</span>
+                                            {% elif row.live_class.status == 'completed' %}
+                                                <span class="badge bg-secondary">Completed</span>
+                                            {% elif row.live_class.status == 'scheduled' %}
+                                                <span class="badge bg-primary">Scheduled</span>
+                                            {% else %}
+                                                <span class="badge bg-danger">Cancelled</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="small">
+                                            <span class="text-success">{{ row.present_count }} P</span> /
+                                            <span class="text-danger">{{ row.absent_count }} A</span>
+                                        </td>
+                                        <td>
+                                            <a href="{% url 'admin_panel_attendance' %}?batch_id={{ batch.batch_id }}&class_id={{ row.live_class.class_id }}"
+                                               class="btn btn-sm btn-outline-primary py-0 px-2">
+                                                {% if batch.batch_status == 'completed' %}View{% else %}Mark / Edit{% endif %}
+                                            </a>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No sessions scheduled or conducted for this batch yet.</p>
+                {% endif %}
+            </div>
+
+            <!-- Batch Student-Wise Attendance Summary -->
+            <div class="glass-card mb-4">
+                <h4 class="fw-bold mb-3"><i class="bi bi-bar-chart-fill text-success me-2"></i>Student-Wise Attendance Summary</h4>
+                {% if student_attendance_summary %}
+                    <div class="table-scroll table-scroll-sm">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Sessions Attended</th>
+                                    <th>Total Minutes</th>
+                                    <th>Avg Attendance %</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in student_attendance_summary %}
+                                    <tr>
+                                        <td>
+                                            <a href="{% url 'admin_panel_student_detail' item.student.student_id %}" class="fw-semibold text-white text-decoration-none d-inline-block">{{ item.student.student_fullname }}</a>
+                                            {% if not item.student.is_active %}<span class="badge bg-danger ms-1" style="font-size:.64rem">Deactivated</span>{% endif %}
+                                            <span class="text-secondary small d-block">@{{ item.student.student_username }}</span>
+                                        </td>
+                                        <td>{{ item.attended }} / {{ item.total_classes }}</td>
+                                        <td>{{ item.total_minutes }} min</td>
+                                        <td style="min-width:150px">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <div class="progress flex-grow-1" style="height:6px;background:rgba(255,255,255,.1)">
+                                                    <div class="progress-bar bg-success" style="width:{{ item.avg_pct }}%"></div>
+                                                </div>
+                                                <span class="small text-white">{{ item.avg_pct }}%</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">Allocate students to this batch to track their attendance records.</p>
+                {% endif %}
+            </div>
+
+            <!-- Batch Student Movement / Transfer Log -->
+            <div class="glass-card mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h4 class="fw-bold mb-0"><i class="bi bi-arrow-left-right text-warning me-2"></i>Batch Student Movement Log ({{ batch_transfer_logs|length }})</h4>
+                        <span class="text-secondary small">Complete audit trail of students moved into or out of {{ batch.batch_title }}.</span>
+                    </div>
+                </div>
+                {% if batch_transfer_logs %}
+                    <div class="table-scroll table-scroll-sm">
+                        <table class="table table-dark table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Direction</th>
+                                    <th>Student</th>
+                                    <th>From &rarr; To Batch</th>
+                                    <th>Reason</th>
+                                    <th>Moved By</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for lg in batch_transfer_logs %}
+                                    <tr>
+                                        <td class="text-secondary text-nowrap">{{ lg.moved_at|date:"M d, Y H:i" }}</td>
+                                        <td>
+                                            {% if lg.from_batch_id == batch.batch_id %}
+                                                <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25">Moved Out</span>
+                                            {% else %}
+                                                <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25">Moved In</span>
+                                            {% endif %}
+                                            {% if lg.move_type == 'post_completion_move' %}
+                                                <span class="d-block text-info" style="font-size:.66rem">After Completion</span>
+                                            {% else %}
+                                                <span class="d-block text-secondary" style="font-size:.66rem">Mid-Batch</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <a href="{% url 'admin_panel_student_detail' lg.student_id %}" class="fw-semibold text-white text-decoration-none d-block">{{ lg.student__student_fullname }}</a>
+                                            <span class="text-secondary" style="font-size:.7rem">@{{ lg.student__student_username }}</span>
+                                        </td>
+                                        <td>
+                                            <span class="text-secondary">{{ lg.from_batch_title }}</span>
+                                            <i class="bi bi-arrow-right mx-1 text-info"></i>
+                                            <strong class="text-white">{{ lg.to_batch_title }}</strong>
+                                        </td>
+                                        <td class="text-warning" style="max-width:220px">{{ lg.reason }}</td>
+                                        <td>
+                                            <span class="text-white d-block">{{ lg.moved_by_name|default:"—" }}</span>
+                                            <span class="text-secondary" style="font-size:.68rem">{{ lg.moved_by_role }}</span>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No student batch movements logged for this batch yet.</p>
+                {% endif %}
+            </div>
+
+            <!-- Student Activation / Deactivation Log (for Students in this Batch) -->
+            <div class="glass-card mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h4 class="fw-bold mb-0"><i class="bi bi-person-lines-fill text-danger me-2"></i>Student Activation / Deactivation Log ({{ student_status_logs|length }})</h4>
+                        <span class="text-secondary small">Audit history of deactivations and reactivations for students in {{ batch.batch_title }}.</span>
+                    </div>
+                </div>
+                {% if student_status_logs %}
+                    <div class="table-scroll table-scroll-sm">
+                        <table class="table table-dark table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Student</th>
+                                    <th>Action</th>
+                                    <th>Updated By</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for sl in student_status_logs %}
+                                    <tr>
+                                        <td class="text-secondary text-nowrap">{{ sl.acted_at|date:"M d, Y H:i" }}</td>
+                                        <td>
+                                            <a href="{% url 'admin_panel_student_detail' sl.student_id %}" class="fw-semibold text-white text-decoration-none d-block">{{ sl.student__student_fullname }}</a>
+                                            <span class="text-secondary" style="font-size:.7rem">@{{ sl.student__student_username }}</span>
+                                        </td>
+                                        <td>
+                                            {% if sl.action == 'deactivated' %}
+                                                <span class="badge bg-danger"><i class="bi bi-person-x-fill me-1"></i>Deactivated</span>
+                                            {% else %}
+                                                <span class="badge bg-success"><i class="bi bi-person-check-fill me-1"></i>Activated</span>
+                                            {% endif %}
+                                            {% if sl.reason %}
+                                                <span class="text-warning d-block" style="font-size:.7rem">{{ sl.reason }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <span class="text-white d-block">{{ sl.acted_by_name|default:"—" }}</span>
+                                            <span class="text-secondary" style="font-size:.68rem">{{ sl.acted_by_role }}</span>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No student deactivation or activation events recorded for this batch.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Right Column: Allocate / Remove Students -->
+        <div class="col-lg-4">
+            <div class="glass-card mb-4">
+                {% if batch.batch_status != 'completed' %}
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h4 class="fw-bold mb-0"><i class="bi bi-person-plus-fill text-success me-2"></i>Allocate Students</h4>
+                        <span class="badge bg-info text-dark" id="adminAllocSelectedCount">0 Selected</span>
+                    </div>
+                    {% if batch_subcourses_count > 0 %}
+                        <p class="text-secondary small mb-2">
+                            Showing <strong class="text-white">{{ available_students|length }}</strong> eligible student(s) who have not completed 1 or more of this batch's <strong>{{ batch_subcourses_count }}</strong> subcourse(s).
+                            {% if excluded_students_count > 0 %}
+                                <span class="text-info d-block" style="font-size:.72rem">{{ excluded_students_count }} student(s) hidden (already completed / not enrolled in these subcourses).</span>
+                            {% endif %}
+                        </p>
+                    {% else %}
+                        <p class="text-secondary small mb-2">Search and tick students to allocate to this batch.</p>
+                    {% endif %}
+
+                    {% if available_students %}
+                        <form method="post" action="{% url 'admin_panel_allocate_students' batch.batch_id %}" class="mb-4" id="adminAllocateStudentsForm">
+                            {% csrf_token %}
+                            <div class="input-group input-group-sm mb-2">
+                                <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                                <input type="text" id="adminDetailStudentSearch" class="form-control form-control-sm" placeholder="Search students or pending subcourse...">
+                                <button type="button" class="btn btn-outline-secondary" id="adminAllocClearBtn" title="Clear selection">Clear</button>
+                            </div>
+                            <div class="p-2 rounded border border-secondary bg-dark bg-opacity-50 mb-3" style="max-height:280px;overflow-y:auto" id="adminDetailStudentList">
+                                {% for st in available_students %}
+                                <label class="d-flex align-items-start justify-content-between p-2 rounded border border-secondary border-opacity-25 mb-1 small text-white alloc-st-item" style="cursor:pointer" data-search="{{ st.student_fullname|lower }} {{ st.student_username|lower }} {{ st.student_email|lower }} {% if st.branch__branch_name %}{{ st.branch__branch_name|lower }} {% endif %}{% for sc in st.not_completed_subcourses %}{{ sc.name|lower }} {% endfor %}">
+                                    <span class="d-flex align-items-start gap-2 flex-grow-1 me-2" style="min-width:0">
+                                        <input type="checkbox" name="student_ids" value="{{ st.student_id }}" class="form-check-input mt-1 flex-shrink-0 admin-alloc-chk">
+                                        <span class="flex-grow-1" style="min-width:0">
+                                            <span class="d-block text-truncate">
+                                                <strong>{{ st.student_fullname }}</strong>
+                                                <span class="text-secondary">(@{{ st.student_username }})</span>
+                                            </span>
+                                            <span class="text-secondary d-block text-truncate" style="font-size:.7rem">{{ st.student_email }}</span>
+                                            {% if st.not_completed_subcourses %}
+                                                <div class="mt-1 d-flex flex-wrap align-items-center gap-1">
+                                                    <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25" style="font-size:.64rem">
+                                                        {{ st.not_completed_count }}/{{ st.batch_subcourse_total }} Not Completed
+                                                    </span>
+                                                    {% for sc in st.not_completed_subcourses %}
+                                                        {% if sc.is_ongoing %}
+                                                            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25" style="font-size:.64rem" title="Currently ongoing in another batch">{{ sc.name }} (Ongoing)</span>
+                                                        {% else %}
+                                                            <span class="badge bg-dark border border-warning border-opacity-50 text-light" style="font-size:.64rem">{{ sc.name }}</span>
+                                                        {% endif %}
+                                                    {% endfor %}
+                                                </div>
+                                            {% endif %}
+                                        </span>
+                                    </span>
+                                    {% if st.branch__branch_name %}
+                                    <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 text-nowrap flex-shrink-0" style="font-size:.66rem">{{ st.branch__branch_name }}</span>
+                                    {% endif %}
+                                </label>
+                                {% endfor %}
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-success w-100">
+                                <i class="bi bi-check-circle me-1"></i>Allocate Selected Student(s)
+                            </button>
+                        </form>
+                    {% else %}
+                        <div class="alert alert-secondary py-2 px-3 small mb-4">
+                            {% if batch_subcourses_count > 0 %}
+                                No remaining active students have pending/uncompleted subcourses from this batch. <a href="{% url 'admin_panel_students' %}" class="alert-link">Manage students</a>.
+                            {% else %}
+                                All registered students are already in this batch. <a href="{% url 'admin_panel_students' %}" class="alert-link">Register more students</a>.
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                {% else %}
+                    <div class="alert alert-secondary py-2 px-3 small mb-3">
+                        <i class="bi bi-lock-fill me-1 text-info"></i>This batch is <strong>Completed</strong>. Viewing historical records only — editing, scheduling, and student allocation are locked.
+                    </div>
+                {% endif %}
+
+                <h6 class="text-secondary small text-uppercase mb-2">
+                    {% if batch.batch_status == 'completed' %}
+                        Enrolled Students at Completion ({{ active_enrollments|length }})
+                    {% else %}
+                        Enrolled Students ({{ active_enrollments|length }})
+                    {% endif %}
+                </h6>
+                {% if active_enrollments %}
+                    <ul class="list-group list-group-flush bg-transparent scroll-panel mb-3">
+                        {% for enr in active_enrollments %}
+                            <li class="list-group-item bg-transparent text-white border-secondary px-0 d-flex justify-content-between align-items-center gap-2" {% if not enr.student.is_active %}style="opacity:.8"{% endif %}>
+                                <div class="text-truncate me-1">
+                                    <a href="{% url 'admin_panel_student_detail' enr.student.student_id %}" class="fw-semibold text-white text-decoration-none d-block text-truncate">{{ enr.student.student_fullname }}</a>
+                                    <span class="text-secondary small d-block text-truncate">@{{ enr.student.student_username }} &bull; {{ enr.student.student_email }}</span>
+                                    {% if not enr.student.is_active %}
+                                        <span class="badge bg-danger mt-1" style="font-size:.66rem"><i class="bi bi-person-x-fill me-1"></i>Deactivated</span>
+                                        {% if batch.batch_status == 'completed' %}
+                                            <span class="badge bg-info text-dark mt-1 ms-1" style="font-size:.64rem">Completed</span>
+                                        {% endif %}
+                                    {% elif batch.batch_status == 'completed' %}
+                                        <span class="badge bg-info text-dark mt-1" style="font-size:.66rem">Completed</span>
+                                        {% if enr.move_log %}
+                                            <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25 mt-1 ms-1" style="font-size:.64rem" title="Reason: {{ enr.move_log.reason }}">Moved &rarr; {{ enr.move_log.to_batch_title }}</span>
+                                        {% endif %}
+                                    {% else %}
+                                        <span class="badge bg-success mt-1" style="font-size:.66rem">Active</span>
+                                    {% endif %}
+                                </div>
+                                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                    <button type="button"
+                                            class="btn btn-sm btn-outline-warning py-0 px-2 move-admin-student-btn"
+                                            data-bs-toggle="modal"
+                                            data-bs-target="#adminMoveStudentBatchModal"
+                                            data-url="{% url 'admin_panel_move_student' batch.batch_id enr.student.student_id %}"
+                                            data-student="{{ enr.student.student_fullname }}"
+                                            title="Move student to another batch (Requires Reason)">
+                                        <i class="bi bi-arrow-left-right me-1"></i>Move
+                                    </button>
+                                    {% if batch.batch_status != 'completed' %}
+                                        <form method="post" action="{% url 'admin_panel_remove_student' batch.batch_id enr.student.student_id %}"
+                                              onsubmit="return confirm('Mark {{ enr.student.student_fullname }} as dropped from this batch?');">
+                                            {% csrf_token %}
+                                            <button type="submit" class="btn btn-sm btn-link text-danger p-0 ms-1" title="Drop student (preserve history)">
+                                                <i class="bi bi-x-circle-fill fs-5"></i>
+                                            </button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-secondary small mb-3">No students allocated to this batch yet.</p>
+                {% endif %}
+
+                {% if batch.batch_status != 'completed' and dropped_enrollments %}
+                    <hr class="border-secondary my-3">
+                    <h6 class="text-danger small text-uppercase mb-2">
+                        <i class="bi bi-person-dash-fill me-1"></i>Dropped Students ({{ dropped_enrollments|length }})
+                    </h6>
+                    <ul class="list-group list-group-flush bg-transparent scroll-panel">
+                        {% for enr in dropped_enrollments %}
+                            <li class="list-group-item bg-transparent text-white border-secondary px-0" style="opacity:.85">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div class="text-truncate">
+                                        <a href="{% url 'admin_panel_student_detail' enr.student.student_id %}" class="fw-semibold text-light text-decoration-none d-block text-truncate">{{ enr.student.student_fullname }}</a>
+                                        <span class="text-secondary small d-block text-truncate">@{{ enr.student.student_username }}</span>
+                                    </div>
+                                    <span class="badge bg-secondary flex-shrink-0" style="font-size:.66rem">{% if enr.move_log %}Moved Out{% else %}Dropped{% endif %}</span>
+                                </div>
+                                {% if enr.move_log %}
+                                    <div class="small mt-1">
+                                        <span class="text-info d-block" style="font-size:.72rem"><i class="bi bi-arrow-right-circle me-1"></i>Moved to <strong>{{ enr.move_log.to_batch_title }}</strong></span>
+                                        <span class="text-warning d-block" style="font-size:.72rem"><i class="bi bi-chat-left-text me-1"></i>{{ enr.move_log.reason }}</span>
+                                    </div>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% if batch.batch_status != 'completed' %}
+    <!-- Edit Batch Modal -->
+    <div class="modal fade" id="editBatchModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content p-0 border-0">
+                <div class="modal-header border-secondary p-4">
+                    <h5 class="modal-title fw-bold text-white">Edit Batch &amp; Trainer Assignment</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'admin_panel_edit_batch' batch.batch_id %}">
+                    {% csrf_token %}
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small"><i class="bi bi-diagram-3-fill text-info me-1"></i>Branch (Assign or Shift Branch)</label>
+                                <select name="branch_id" id="editBatchBranchSelect" class="form-select">
+                                    <option value="__unassigned__" {% if not batch.branch_id %}selected{% endif %}>-- Central / Unassigned --</option>
+                                    {% for br in branches %}
+                                        <option value="{{ br.branch_id }}" {% if batch.branch_id == br.branch_id %}selected{% endif %}>{{ br.branch_name }} ({{ br.branch_code }})</option>
+                                    {% endfor %}
+                                </select>
+                                <div class="form-text text-secondary" style="font-size:.72rem">Assign a branch if missed earlier, or shift this batch to another branch.</div>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small"><i class="bi bi-easel2-fill text-primary me-1"></i>Assigned Trainer (Shift Trainer)</label>
+                                <select name="trainer_id" id="editBatchTrainerSelect" class="form-select" required>
+                                    {% for t in trainers %}
+                                        <option value="{{ t.trainer_id }}" {% if t.trainer_id == batch.trainer.trainer_id %}selected{% endif %}>{{ t.trainer_full_name }} (@{{ t.trainer_username }}){% if t.branch %} — {{ t.branch.branch_name }}{% endif %}</option>
+                                    {% endfor %}
+                                </select>
+                                <div class="d-flex justify-content-between align-items-center mt-1">
+                                    <span class="form-text text-secondary m-0" id="editTrainerCountHint" style="font-size:.72rem">Filtered by selected branch.</span>
+                                    <label class="small text-info m-0" style="cursor:pointer;font-size:.72rem">
+                                        <input type="checkbox" id="editShowAllTrainersToggle" class="form-check-input me-1" style="margin-top:2px">Show all trainers
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- Live Selected Trainer Other Batch Timings Panel -->
+                            <div class="col-12 d-none" id="editTrainerSchedulePanel">
+                                <div class="p-3 rounded border border-info border-opacity-50" style="background:rgba(14,165,233,.08)">
+                                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                        <strong class="text-white small"><i class="bi bi-calendar2-week text-info me-2"></i>Other Active Batch Timings — <span id="editScheduleTrainerName" class="text-info"></span></strong>
+                                        <span class="badge bg-dark border border-secondary text-secondary" id="editScheduleTrainerBranch"></span>
+                                    </div>
+                                    <div id="editScheduleBatchesList" class="d-flex flex-column gap-1 mb-2"></div>
+                                    <div class="small text-secondary">
+                                        <strong class="text-success">Available Free Slots:</strong>
+                                        <span id="editScheduleFreeSlots" class="ms-1"></span>
+                                    </div>
+                                    <div id="editScheduleConflictAlert" class="alert alert-danger py-1 px-2 small mt-2 mb-0 d-none"></div>
+                                </div>
+                            </div>
+
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Batch Title</label>
+                                <input type="text" name="batch_title" class="form-control" value="{{ batch.batch_title }}" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Course</label>
+                                <select name="course_id" class="form-select">
+                                    {% for c in courses %}
+                                        <option value="{{ c.course_id }}" {% if c.course_id == batch.course.course_id %}selected{% endif %}>{{ c.course_title }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label text-secondary small">Start Time *</label>
+                                <input type="time" name="start_time" id="editBatchStartTime" class="form-control" value="{{ batch.start_time|time:'H:i'|default:'' }}" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label text-secondary small">End Time *</label>
+                                <input type="time" name="end_time" id="editBatchEndTime" class="form-control" value="{{ batch.end_time|time:'H:i'|default:'' }}" required>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label text-secondary small">Class Days</label>
+                                <select name="batch_days" id="editBatchDays" class="form-select">
+                                    <option value="daily" {% if batch.batch_days == 'daily' %}selected{% endif %}>Daily (Mon-Sun)</option>
+                                    <option value="mon_fri" {% if batch.batch_days == 'mon_fri' %}selected{% endif %}>Mon - Fri</option>
+                                    <option value="mon_sat" {% if batch.batch_days == 'mon_sat' %}selected{% endif %}>Mon - Sat</option>
+                                    <option value="weekend" {% if batch.batch_days == 'weekend' %}selected{% endif %}>Weekends (Sat-Sun)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Planned Sessions</label>
+                                <input type="number" name="total_batch_duration_in_sessions" class="form-control" min="0" value="{{ batch.total_batch_duration_in_sessions }}">
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Status</label>
+                                <select name="batch_status" class="form-select">
+                                    <option value="started_soon" {% if batch.batch_status == 'started_soon' %}selected{% endif %}>Started Soon</option>
+                                    <option value="on_going" {% if batch.batch_status == 'on_going' %}selected{% endif %}>On Going</option>
+                                    <option value="completed" {% if batch.batch_status == 'completed' %}selected{% endif %}>Completed</option>
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label text-secondary small">Description</label>
+                                <textarea name="batch_descriptions" class="form-control" rows="2">{{ batch.batch_descriptions }}</textarea>
+                            </div>
+                            <div class="col-12">
+                                <input type="hidden" name="subcourses_submitted" value="1">
+                                <label class="form-label text-secondary small d-block mb-2">
+                                    <i class="bi bi-layers-fill text-info me-1"></i>Allocated Subcourses for this Batch
+                                </label>
+                                <div class="p-3 rounded border border-secondary bg-dark bg-opacity-50 scroll-panel-sm" style="max-height:175px">
+                                    <div class="row g-2">
+                                        {% for sc in available_subcourses %}
+                                            <div class="col-sm-6 col-md-4">
+                                                <label class="d-flex align-items-center gap-2 p-2 rounded border border-secondary border-opacity-50 small text-white w-100" style="cursor:pointer;background:rgba(255,255,255,.03)">
+                                                    <input type="checkbox" name="subcourse_ids" value="{{ sc.subcourse_id }}" class="form-check-input m-0"
+                                                           {% if sc.subcourse_id in selected_subcourse_ids %}checked{% endif %}>
+                                                    <span class="text-truncate flex-grow-1">{{ sc.name }}</span>
+                                                    <span class="badge bg-secondary" style="font-size:.66rem">{{ sc.topic_count }}</span>
+                                                </label>
+                                            </div>
+                                        {% endfor %}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary p-4">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Schedule Session Modal -->
+    <div class="modal fade" id="scheduleSessionModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content p-0 border-0">
+                <div class="modal-header border-secondary p-4">
+                    <h5 class="modal-title fw-bold text-white">Schedule Session for Batch</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'admin_panel_schedule_session' batch.batch_id %}">
+                    {% csrf_token %}
+                    <div class="modal-body p-4">
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Session Title *</label>
+                            <input type="text" name="session_title" class="form-control" placeholder="e.g. Session 6: REST APIs" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Date *</label>
+                            <input type="date" name="scheduled_date" class="form-control" required>
+                        </div>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label text-secondary small">Start Time *</label>
+                                <input type="time" name="starting_time" class="form-control" required>
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label text-secondary small">End Time *</label>
+                                <input type="time" name="ending_time" class="form-control" required>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Description</label>
+                            <textarea name="session_description" class="form-control" rows="2"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary p-4">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Schedule Session</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Move Student to Another Batch Modal (available for both Incomplete & Completed Batches) -->
+    <div class="modal fade" id="adminMoveStudentBatchModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <form method="post" id="moveAdminStudentForm" class="modal-content bg-dark text-white border border-warning border-opacity-50">
+                {% csrf_token %}
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-arrow-left-right text-warning me-2"></i>Move Student to Another Batch</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-secondary mb-2">
+                        Student: <strong class="text-white" id="moveAdminStudentName"></strong><br>
+                        Current Batch: <strong class="text-info">{{ batch.batch_title }}</strong>
+                    </p>
+                    {% if move_target_batches %}
+                        <div class="mb-3">
+                            <label class="form-label small text-secondary">Select Destination Batch *</label>
+                            <select name="target_batch_id" id="moveAdminTargetSelect" class="form-select form-select-sm" required>
+                                <option value="">-- Choose Destination Batch --</option>
+                                {% for tb in move_target_batches %}
+                                    <option value="{{ tb.batch_id }}">{{ tb.batch_title }}{% if tb.branch__branch_name %} [{{ tb.branch__branch_name }}]{% endif %} ({{ tb.trainer__trainer_full_name }}{% if tb.batch_timing %} &bull; {{ tb.batch_timing }}{% endif %})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small text-secondary">Reason for Move *</label>
+                            <textarea name="reason" id="moveAdminReason" rows="3" class="form-control form-control-sm" placeholder="e.g., Timing conflict / Shifting to evening batch / Attending new batch for revision" required></textarea>
+                        </div>
+                        {% if batch.batch_status == 'completed' %}
+                            <p class="small text-info mb-0"><i class="bi bi-info-circle me-1"></i>Because <strong>{{ batch.batch_title }}</strong> is completed, the student stays in this batch's completed list and is added to the selected new batch with full tracking logs.</p>
+                        {% else %}
+                            <p class="small text-warning mb-0"><i class="bi bi-info-circle me-1"></i>The student will be added to the selected batch and listed under <strong>Dropped Students</strong> in <strong>{{ batch.batch_title }}</strong> with full tracking logs.</p>
+                        {% endif %}
+                    {% else %}
+                        <div class="alert alert-warning py-2 px-3 small mb-0">
+                            No other active (non-completed) batches are available. Create a destination batch first.
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    {% if move_target_batches %}
+                        <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold">Confirm Move</button>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+{{ trainer_schedules|json_script:"edit-trainer-schedules-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    const dataEl = document.getElementById('edit-trainer-schedules-data');
+    if (!dataEl) return;
+    const allTrainers = JSON.parse(dataEl.textContent || '[]');
+    const byId = {};
+    allTrainers.forEach(t => { byId[t.trainer_id] = t; });
+
+    const DAYS_MAP = {
+        daily: [0, 1, 2, 3, 4, 5, 6],
+        mon_fri: [0, 1, 2, 3, 4],
+        mon_sat: [0, 1, 2, 3, 4, 5],
+        weekend: [5, 6]
+    };
+
+    const branchSel = document.getElementById('editBatchBranchSelect');
+    const trainerSel = document.getElementById('editBatchTrainerSelect');
+    const showAllChk = document.getElementById('editShowAllTrainersToggle');
+    const countHint = document.getElementById('editTrainerCountHint');
+    const panel = document.getElementById('editTrainerSchedulePanel');
+    const nameEl = document.getElementById('editScheduleTrainerName');
+    const branchEl = document.getElementById('editScheduleTrainerBranch');
+    const listEl = document.getElementById('editScheduleBatchesList');
+    const freeEl = document.getElementById('editScheduleFreeSlots');
+    const conflictEl = document.getElementById('editScheduleConflictAlert');
+    const startInp = document.getElementById('editBatchStartTime');
+    const endInp = document.getElementById('editBatchEndTime');
+    const daysSel = document.getElementById('editBatchDays');
+    const initialTrainerId = trainerSel ? trainerSel.value : '';
+
+    function daysOverlap(d1, d2) {
+        const s1 = new Set(DAYS_MAP[d1] || DAYS_MAP.daily);
+        return (DAYS_MAP[d2] || DAYS_MAP.daily).some(d => s1.has(d));
+    }
+
+    function checkLiveConflict() {
+        if (!conflictEl || !trainerSel) return;
+        const t = byId[trainerSel.value];
+        const st = startInp ? startInp.value : '';
+        const en = endInp ? endInp.value : '';
+        const dy = daysSel ? daysSel.value : 'daily';
+        if (!t || !st || !en || en <= st) {
+            conflictEl.classList.add('d-none');
+            return;
+        }
+        const clash = (t.batches || []).find(b => b.start_hhmm && b.end_hhmm && daysOverlap(dy, b.batch_days) && st < b.end_hhmm && b.start_hhmm < en);
+        if (clash) {
+            conflictEl.innerHTML = '<i class="bi bi-exclamation-triangle-fill me-1"></i><strong>Timing Overlap:</strong> Conflicts with <em>' + clash.batch_title + '</em> (' + clash.batch_timing + ').';
+            conflictEl.classList.remove('d-none');
+        } else {
+            conflictEl.classList.add('d-none');
+        }
+    }
+
+    function renderTrainerSchedule() {
+        const t = byId[trainerSel.value];
+        if (!t) {
+            panel.classList.add('d-none');
+            return;
+        }
+        panel.classList.remove('d-none');
+        nameEl.textContent = t.full_name + ' (@' + t.username + ')';
+        branchEl.textContent = t.branch_name;
+
+        listEl.innerHTML = '';
+        if (t.batches && t.batches.length) {
+            t.batches.forEach(b => {
+                const row = document.createElement('div');
+                row.className = 'd-flex justify-content-between align-items-center bg-dark bg-opacity-75 px-2 py-1 rounded border border-secondary border-opacity-25 small';
+                row.innerHTML = '<span><strong class="text-white">' + b.batch_title + '</strong> <span class="text-secondary">(' + b.branch_name + ')</span></span><span class="text-info fw-semibold">' + b.batch_timing + '</span>';
+                listEl.appendChild(row);
+            });
+        } else {
+            listEl.innerHTML = '<div class="small text-success"><i class="bi bi-check-circle-fill me-1"></i>No other active batches for this trainer — completely free!</div>';
+        }
+
+        freeEl.innerHTML = '';
+        if (t.free_slots && t.free_slots.length) {
+            t.free_slots.forEach(slot => {
+                const sp = document.createElement('span');
+                sp.className = 'badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 me-1 mb-1';
+                sp.textContent = slot;
+                freeEl.appendChild(sp);
+            });
+        } else {
+            freeEl.innerHTML = '<span class="badge bg-warning text-dark">Fully Booked</span>';
+        }
+        checkLiveConflict();
+    }
+
+    function populateEditTrainers(preserveCurrent) {
+        const selectedBranch = branchSel.value;
+        const showAll = showAllChk && showAllChk.checked;
+        const prevTrainer = trainerSel.value || initialTrainerId;
+
+        let filtered = allTrainers;
+        if (!showAll) {
+            if (selectedBranch === '__unassigned__') {
+                filtered = allTrainers.filter(t => !t.branch_id);
+            } else if (selectedBranch) {
+                filtered = allTrainers.filter(t => t.branch_id === selectedBranch);
+            }
+        }
+
+        // If keeping current batch's trainer on initial modal open and they aren't in the filtered branch, keep them selectable
+        const listToShow = filtered.slice();
+        if (preserveCurrent && prevTrainer && byId[prevTrainer] && !listToShow.some(t => t.trainer_id === prevTrainer)) {
+            listToShow.unshift(byId[prevTrainer]);
+        }
+
+        trainerSel.innerHTML = '';
+        if (!listToShow.length) {
+            const emptyOpt = document.createElement('option');
+            emptyOpt.value = '';
+            emptyOpt.textContent = 'No active trainers in selected branch (tick "Show all trainers")';
+            trainerSel.appendChild(emptyOpt);
+        } else {
+            listToShow.forEach(t => {
+                const opt = document.createElement('option');
+                opt.value = t.trainer_id;
+                const busyCount = (t.batches || []).length;
+                opt.textContent = t.full_name + ' (@' + t.username + ') — ' + t.branch_name + ' (' + busyCount + ' other batch' + (busyCount === 1 ? '' : 'es') + ')';
+                if (t.trainer_id === prevTrainer) opt.selected = true;
+                trainerSel.appendChild(opt);
+            });
+        }
+
+        countHint.textContent = showAll
+            ? ('Showing all ' + listToShow.length + ' active trainer(s).')
+            : (filtered.length + ' trainer(s) in selected branch.');
+        renderTrainerSchedule();
+    }
+
+    if (branchSel && trainerSel) {
+        branchSel.addEventListener('change', function() { populateEditTrainers(false); });
+        if (showAllChk) showAllChk.addEventListener('change', function() { populateEditTrainers(true); });
+        trainerSel.addEventListener('change', renderTrainerSchedule);
+        if (startInp) startInp.addEventListener('change', checkLiveConflict);
+        if (endInp) endInp.addEventListener('change', checkLiveConflict);
+        if (daysSel) daysSel.addEventListener('change', checkLiveConflict);
+        populateEditTrainers(true);
+    }
+
+    // Searchable checkbox student allocation (matching Allocate Branch Students)
+    const stSearch = document.getElementById('adminDetailStudentSearch');
+    const stItems = document.querySelectorAll('#adminDetailStudentList .alloc-st-item');
+    const stChecks = document.querySelectorAll('.admin-alloc-chk');
+    const stCount = document.getElementById('adminAllocSelectedCount');
+    const stClear = document.getElementById('adminAllocClearBtn');
+
+    function updateAdminAllocCount() {
+        if (!stCount) return;
+        let n = 0;
+        stChecks.forEach(c => { if (c.checked) n++; });
+        stCount.textContent = n + ' Selected';
+    }
+    if (stSearch) {
+        stSearch.addEventListener('input', function() {
+            const q = (this.value || '').trim().toLowerCase();
+            stItems.forEach(function(el) {
+                el.style.display = (!q || (el.dataset.search || '').includes(q)) ? 'flex' : 'none';
+            });
+        });
+    }
+    stChecks.forEach(c => c.addEventListener('change', updateAdminAllocCount));
+    if (stClear) {
+        stClear.addEventListener('click', function() {
+            stChecks.forEach(c => { c.checked = false; });
+            if (stSearch) {
+                stSearch.value = '';
+                stItems.forEach(el => { el.style.display = 'flex'; });
+            }
+            updateAdminAllocCount();
+        });
+    }
+    updateAdminAllocCount();
+
+    // Move Student to Another Batch modal binding
+    document.querySelectorAll('.move-admin-student-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            var f = document.getElementById('moveAdminStudentForm');
+            var n = document.getElementById('moveAdminStudentName');
+            var s = document.getElementById('moveAdminTargetSelect');
+            var r = document.getElementById('moveAdminReason');
+            if (f) f.action = this.dataset.url || '';
+            if (n) n.textContent = this.dataset.student || '';
+            if (s) s.value = '';
+            if (r) r.value = '';
+        });
+    });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,112 @@
+{% extends 'branch/base_branch.html' %}
+{% load static %}
+
+{% block title %}{{ trainer.trainer_full_name }} | {{ branch.branch_name }}{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="mb-4">
+        <a href="{% url 'branch_trainers' %}" class="text-secondary small text-decoration-none"><i class="bi bi-arrow-left me-1"></i>Back to Branch Trainers</a>
+        <h1 class="h2 fw-bold text-gradient mb-1">{{ trainer.trainer_full_name }}</h1>
+        <p class="text-secondary mb-0">@{{ trainer.trainer_username }} &bull; {{ trainer.trainer_email }} &bull; {{ trainer.trainer_mobile }} &bull; <span class="badge bg-info text-dark">{{ branch.branch_name }}</span></p>
+    </div>
+
+    <div class="row g-3 mb-4">
+        <div class="col-md-4">
+            <div class="glass-card p-3 h-100">
+                <span class="text-secondary small d-block">Ongoing Batches</span>
+                <span class="fs-3 fw-bold text-success">{{ ongoing_batches|length }}</span>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="glass-card p-3 h-100">
+                <span class="text-secondary small d-block">Completed Batches</span>
+                <span class="fs-3 fw-bold text-secondary">{{ completed_batches|length }}</span>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="glass-card p-3 h-100">
+                <span class="text-secondary small d-block mb-1">Available Free Time Slots</span>
+                {% for slot in free_slots %}
+                <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 me-1 mb-1">{{ slot }}</span>
+                {% empty %}
+                <span class="badge bg-warning text-dark">No free slots</span>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-play-circle-fill text-success me-2"></i>Ongoing &amp; Upcoming Batches</h5>
+                {% if ongoing_batches %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead><tr><th>Batch</th><th>Timing</th><th>Students</th></tr></thead>
+                        <tbody>
+                            {% for b in ongoing_batches %}
+                            <tr>
+                                <td><a href="{% url 'branch_batch_detail' b.batch_id %}" class="text-white fw-semibold text-decoration-none">{{ b.batch_title }}</a><span class="text-secondary d-block">{{ b.course__course_title }}</span></td>
+                                <td class="text-info">{{ b.batch_timing|default:"—" }}</td>
+                                <td><span class="badge bg-primary">{{ b.total_strength }}</span></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No active batches assigned.</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-check-circle-fill text-info me-2"></i>Completed Batches</h5>
+                {% if completed_batches %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead><tr><th>Batch</th><th>Course</th><th>Students</th></tr></thead>
+                        <tbody>
+                            {% for b in completed_batches %}
+                            <tr>
+                                <td><a href="{% url 'branch_batch_detail' b.batch_id %}" class="text-white fw-semibold text-decoration-none">{{ b.batch_title }}</a></td>
+                                <td class="text-secondary">{{ b.course__course_title }}</td>
+                                <td><span class="badge bg-secondary">{{ b.total_strength }}</span></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No completed batches yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="glass-card">
+        <h5 class="fw-bold mb-3"><i class="bi bi-camera-video-fill text-warning me-2"></i>Online Training Sessions</h5>
+        {% if online_sessions %}
+        <div class="table-scroll">
+            <table class="table table-dark table-sm align-middle mb-0 small">
+                <thead><tr><th>Session</th><th>Batch</th><th>Date &amp; Time</th><th>Meeting ID</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for s in online_sessions %}
+                    <tr>
+                        <td class="text-white fw-semibold">{{ s.session_title }}</td>
+                        <td>{{ s.batch__batch_title }}</td>
+                        <td>{{ s.scheduled_date|date:"M d, Y" }} &bull; {{ s.starting_time|time:"h:i A" }} - {{ s.ending_time|time:"h:i A" }}</td>
+                        <td><code>{{ s.meeting_id|default:"—" }}</code></td>
+                        <td><span class="badge bg-secondary">{{ s.status|title }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-secondary small mb-0">No online sessions recorded yet.</p>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}

@@ -1,0 +1,266 @@
+{% extends 'admin_meet/Base.html' %}
+{% load static %}
+
+{% block title %}{{ institute_brand.name|default:"Institute" }} — Dynamic Question Bank{% endblock %}
+
+{% block main %}
+<main class="col-12 col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <h1 class="h2 fw-bold text-gradient mb-1">Dynamic Examination Question Bank</h1>
+            <p class="text-secondary mb-0">
+                Manage MCQ questions per Subcourse &amp; Topic in the database. When a Trainer activates a topic for a batch, the system randomly draws <strong>15 questions in random sequence</strong> and locks that exact set for the entire batch.
+            </p>
+        </div>
+        <div class="col-md-4 text-md-end mt-2 mt-md-0 d-flex justify-content-md-end gap-2 flex-wrap">
+            <span class="badge bg-info text-dark py-2 px-3 align-self-center">
+                <i class="bi bi-database-fill-check me-1"></i>{{ total_bank_questions }} Total Bank MCQs
+            </span>
+            <a href="{% url 'admin_panel_courses' %}" class="btn btn-sm btn-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Courses &amp; Subcourses
+            </a>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Subcourse & Topic Filter Bar -->
+    <div class="glass-card mb-4">
+        <form method="get" action="{% url 'admin_panel_question_bank' %}" class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label text-secondary small">Select Subcourse</label>
+                <select name="subcourse_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    {% for sc in subcourses %}
+                        <option value="{{ sc.subcourse_id }}" {% if selected_sc and sc.subcourse_id == selected_sc.subcourse_id %}selected{% endif %}>{{ sc.name }} ({{ sc.topic_count }} topics)</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label text-secondary small">Select Topic</label>
+                <select name="topic_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    {% for t in sc_topics %}
+                        <option value="{{ t.topic_id }}" {% if selected_topic and t.topic_id == selected_topic.topic_id %}selected{% endif %}>{{ t.order }}. {{ t.title }} ({{ t.question_count }} MCQs)</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label text-secondary small">Search Questions</label>
+                <div class="input-group input-group-sm">
+                    <input type="text" name="q" class="form-control" value="{{ search_q }}" placeholder="Keyword...">
+                    <button type="submit" class="btn btn-primary"><i class="bi bi-search"></i></button>
+                    {% if search_q %}
+                        <a href="{% url 'admin_panel_question_bank' %}?subcourse_id={{ selected_sc.subcourse_id }}&topic_id={{ selected_topic.topic_id }}" class="btn btn-outline-secondary">Clear</a>
+                    {% endif %}
+                </div>
+            </div>
+        </form>
+    </div>
+
+    {% if selected_topic %}
+        <div class="row g-4">
+            <!-- Left: Insert New Dynamic Question Form -->
+            <div class="col-lg-4">
+                <div class="glass-card">
+                    <h5 class="fw-bold text-white mb-1">
+                        <i class="bi bi-plus-circle-fill text-success me-2"></i>Add MCQ to Question Bank
+                    </h5>
+                    <p class="text-secondary small mb-3">
+                        Target: <strong class="text-info">{{ selected_sc.name }}</strong> &rarr; <strong class="text-white">{{ selected_topic.title }}</strong>
+                    </p>
+
+                    <form method="post" action="{% url 'admin_panel_question_bank' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="action" value="create">
+                        <input type="hidden" name="subcourse_id" value="{{ selected_sc.subcourse_id }}">
+                        <input type="hidden" name="topic_id" value="{{ selected_topic.topic_id }}">
+
+                        <div class="mb-2">
+                            <label class="form-label text-secondary small">Question *</label>
+                            <textarea name="question_text" rows="3" class="form-control form-control-sm" placeholder="Enter the technical MCQ question..." required></textarea>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label text-secondary small">Option A *</label>
+                            <input type="text" name="option_a" class="form-control form-control-sm" placeholder="Option A text" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label text-secondary small">Option B *</label>
+                            <input type="text" name="option_b" class="form-control form-control-sm" placeholder="Option B text" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label text-secondary small">Option C *</label>
+                            <input type="text" name="option_c" class="form-control form-control-sm" placeholder="Option C text" required>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label text-secondary small">Option D *</label>
+                            <input type="text" name="option_d" class="form-control form-control-sm" placeholder="Option D text" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Correct Option *</label>
+                            <select name="correct_option" class="form-select form-select-sm" required>
+                                <option value="A">Option A</option>
+                                <option value="B">Option B</option>
+                                <option value="C">Option C</option>
+                                <option value="D">Option D</option>
+                            </select>
+                        </div>
+                        <button type="submit" class="btn btn-primary-gradient btn-sm w-100">
+                            <i class="bi bi-save-fill me-1"></i>Save Question to Bank
+                        </button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Right: Dynamic Questions List -->
+            <div class="col-lg-8">
+                <div class="glass-card">
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                        <div>
+                            <h5 class="fw-bold text-white mb-0">
+                                <i class="bi bi-list-ol text-info me-2"></i>{{ selected_topic.title }}
+                            </h5>
+                            <span class="text-secondary small">
+                                {{ total_topic_questions }} question(s) in DB pool &bull; Random 15 drawn &amp; locked per batch on activation
+                            </span>
+                        </div>
+                        <span class="badge {% if total_topic_questions >= 50 %}bg-success{% elif total_topic_questions >= 15 %}bg-primary{% else %}bg-warning text-dark{% endif %} py-2 px-3">
+                            {{ total_topic_questions }} MCQs Ready
+                        </span>
+                    </div>
+
+                    {% if questions %}
+                        <div class="d-flex flex-column gap-2 scroll-panel-lg" style="max-height: 640px;">
+                            {% for q in questions %}
+                                <div class="p-3 rounded" style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09)">
+                                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                        <strong class="text-white small">Q{{ forloop.counter }}. {{ q.question_text }}</strong>
+                                        <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                                            <span class="badge bg-success">Ans: {{ q.correct_option }}</span>
+                                            <button type="button"
+                                                    class="btn btn-sm btn-outline-info py-0 px-2"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#editQuestionModal"
+                                                    onclick="openEditQuestionModal('{{ q.question_id }}', '{{ q.question_text|escapejs }}', '{{ q.option_a|escapejs }}', '{{ q.option_b|escapejs }}', '{{ q.option_c|escapejs }}', '{{ q.option_d|escapejs }}', '{{ q.correct_option }}')">
+                                                <i class="bi bi-pencil"></i>
+                                            </button>
+                                            <form method="post" action="{% url 'admin_panel_question_bank' %}" onsubmit="return confirm('Delete this question from the Question Bank?');">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="action" value="delete">
+                                                <input type="hidden" name="question_id" value="{{ q.question_id }}">
+                                                <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2"><i class="bi bi-trash"></i></button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                    <div class="row g-1 small">
+                                        <div class="col-sm-6">
+                                            <span class="d-block px-2 py-1 rounded {% if q.correct_option == 'A' %}bg-success bg-opacity-25 text-white border border-success border-opacity-50{% else %}text-secondary{% endif %}">
+                                                <strong>A.</strong> {{ q.option_a }}
+                                            </span>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <span class="d-block px-2 py-1 rounded {% if q.correct_option == 'B' %}bg-success bg-opacity-25 text-white border border-success border-opacity-50{% else %}text-secondary{% endif %}">
+                                                <strong>B.</strong> {{ q.option_b }}
+                                            </span>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <span class="d-block px-2 py-1 rounded {% if q.correct_option == 'C' %}bg-success bg-opacity-25 text-white border border-success border-opacity-50{% else %}text-secondary{% endif %}">
+                                                <strong>C.</strong> {{ q.option_c }}
+                                            </span>
+                                        </div>
+                                        <div class="col-sm-6">
+                                            <span class="d-block px-2 py-1 rounded {% if q.correct_option == 'D' %}bg-success bg-opacity-25 text-white border border-success border-opacity-50{% else %}text-secondary{% endif %}">
+                                                <strong>D.</strong> {{ q.option_d }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="text-secondary small text-center py-4 mb-0">No questions match this filter yet. Add a question on the left.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    {% else %}
+        <div class="glass-card text-center py-5">
+            <p class="text-secondary mb-2">No subcourses or topics found yet.</p>
+            <a href="{% url 'admin_panel_courses' %}" class="btn btn-sm btn-primary">Configure Subcourses &amp; Topics</a>
+        </div>
+    {% endif %}
+
+    <!-- Edit Question Modal -->
+    <div class="modal fade" id="editQuestionModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content p-0 border-0">
+                <div class="modal-header border-secondary p-4">
+                    <h5 class="modal-title fw-bold text-white"><i class="bi bi-pencil-square text-info me-2"></i>Edit Question Bank Entry</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'admin_panel_question_bank' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="edit">
+                    <input type="hidden" id="eq-id" name="question_id" value="">
+                    <div class="modal-body p-4">
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Question *</label>
+                            <textarea id="eq-text" name="question_text" rows="3" class="form-control" required></textarea>
+                        </div>
+                        <div class="row g-2">
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Option A *</label>
+                                <input type="text" id="eq-a" name="option_a" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Option B *</label>
+                                <input type="text" id="eq-b" name="option_b" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Option C *</label>
+                                <input type="text" id="eq-c" name="option_c" class="form-control" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Option D *</label>
+                                <input type="text" id="eq-d" name="option_d" class="form-control" required>
+                            </div>
+                            <div class="col-md-4 mt-3">
+                                <label class="form-label text-secondary small">Correct Option *</label>
+                                <select id="eq-corr" name="correct_option" class="form-select" required>
+                                    <option value="A">Option A</option>
+                                    <option value="B">Option B</option>
+                                    <option value="C">Option C</option>
+                                    <option value="D">Option D</option>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary p-4">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openEditQuestionModal(id, text, oa, ob, oc, od, corr) {
+    document.getElementById('eq-id').value = id || '';
+    document.getElementById('eq-text').value = text || '';
+    document.getElementById('eq-a').value = oa || '';
+    document.getElementById('eq-b').value = ob || '';
+    document.getElementById('eq-c').value = oc || '';
+    document.getElementById('eq-d').value = od || '';
+    document.getElementById('eq-corr').value = corr || 'A';
+}
+</script>
+{% endblock %}

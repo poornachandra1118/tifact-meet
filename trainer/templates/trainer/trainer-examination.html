@@ -1,0 +1,225 @@
+{% extends 'trainer/Base.html' %}
+{% load static %}
+
+{% block title %}{% if institute_brand.name %}{{ institute_brand.name }} — {% endif %}Examination &amp; Topic Activation{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-7">
+            <div class="d-flex align-items-center gap-3">
+                {% if institute_brand.logo_url %}
+                    <img src="{{ institute_brand.logo_url }}" alt="{{ institute_brand.name }} Logo" class="institute-logo-lg">
+                {% endif %}
+                <div>
+                    <h1 class="h2 fw-bold text-gradient mb-1">Examination &amp; Topic Activation</h1>
+                    <p class="text-secondary mb-0">Select your assigned batch and subcourse to activate topics (15 MCQs each) for students.</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-5 text-md-end mt-3 mt-md-0">
+            <div class="btn-group">
+                <a href="{% url 'trainer_examination' %}{% if selected_batch %}?batch_id={{ selected_batch.batch_id }}{% endif %}"
+                   class="btn btn-sm btn-primary">
+                    <i class="bi bi-lightning-charge-fill me-1"></i>Topic Activation
+                </a>
+                <a href="{% url 'trainer_exam_performance' %}{% if selected_batch %}?batch_id={{ selected_batch.batch_id }}{% endif %}"
+                   class="btn btn-sm btn-secondary">
+                    <i class="bi bi-bar-chart-steps me-1"></i>Performance Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    {% if not batches %}
+        <div class="glass-card text-center py-5">
+            <i class="bi bi-journal-x fs-1 text-secondary d-block mb-2"></i>
+            <h5 class="text-white">No Batches Assigned Yet</h5>
+            <p class="text-secondary small mb-0">Once your Institute Admin creates a batch and maps subcourses to it, you can activate exam topics here.</p>
+        </div>
+    {% else %}
+        <!-- Step 1: Select Assigned Batch -->
+        <div class="glass-card mb-4">
+            <form method="get" action="{% url 'trainer_examination' %}" class="row g-3 align-items-end">
+                <div class="col-md-6">
+                    <label class="form-label text-secondary small"><i class="bi bi-1-circle-fill text-primary me-1"></i>Select Assigned Batch</label>
+                    <select name="batch_id" class="form-select" onchange="this.form.submit()">
+                        {% for b in batches %}
+                            <option value="{{ b.batch_id }}" {% if selected_batch and b.batch_id == selected_batch.batch_id %}selected{% endif %}>
+                                {{ b.batch_title }} ({{ b.get_batch_status_display }})
+                            </option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-6 d-flex justify-content-md-end gap-2 align-items-center flex-wrap">
+                    {% if selected_batch and curriculum %}
+                        <span class="badge bg-info text-dark py-2 px-3">
+                            {{ curriculum.completed_subcourses_count }} / {{ curriculum.total_subcourses }} Subcourses Completed
+                        </span>
+                        <a href="{% url 'trainer_batch_details' selected_batch.batch_id %}" class="btn btn-sm btn-secondary">
+                            <i class="bi bi-folder2-open me-1"></i>View Batch Details
+                        </a>
+                    {% endif %}
+                </div>
+            </form>
+        </div>
+
+        {% if curriculum and curriculum.subcourse_items %}
+            <div class="row g-4">
+                <!-- Step 2: Allocated Subcourses List -->
+                <div class="col-lg-4">
+                    <div class="glass-card h-100">
+                        <h5 class="fw-bold mb-1"><i class="bi bi-2-circle-fill text-info me-2"></i>Allocated Subcourses</h5>
+                        <p class="text-secondary small mb-3">Subcourses mapped to <strong>{{ selected_batch.batch_title }}</strong> by Admin.</p>
+
+                        <div class="d-flex flex-column gap-2 scroll-panel">
+                            {% for item in curriculum.subcourse_items %}
+                                <a href="?batch_id={{ selected_batch.batch_id }}&subcourse_id={{ item.subcourse.subcourse_id }}"
+                                   class="p-3 rounded text-decoration-none d-block"
+                                   style="background:{% if selected_sc_item and selected_sc_item.subcourse.subcourse_id == item.subcourse.subcourse_id %}linear-gradient(135deg,rgba(37,99,235,.28),rgba(139,92,246,.26)){% else %}rgba(255,255,255,.03){% endif %};
+                                          border:1px solid {% if selected_sc_item and selected_sc_item.subcourse.subcourse_id == item.subcourse.subcourse_id %}var(--accent-blue){% elif item.is_completed %}rgba(16,185,129,.45){% else %}rgba(255,255,255,.1){% endif %};">
+                                    <div class="d-flex justify-content-between align-items-center mb-1">
+                                        <strong class="text-white">{{ item.subcourse.name }}</strong>
+                                        {% if item.is_completed %}
+                                            <span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>Completed</span>
+                                        {% else %}
+                                            <span class="badge bg-primary">{{ item.activated_count }}/{{ item.total_topics }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="progress mb-1" style="height:5px;background:rgba(255,255,255,.1)">
+                                        <div class="progress-bar {% if item.is_completed %}bg-success{% else %}bg-info{% endif %}" style="width:{{ item.progress_pct }}%"></div>
+                                    </div>
+                                    <span class="text-secondary" style="font-size:.74rem">
+                                        {% if item.is_completed %}
+                                            All {{ item.total_topics }} topics activated
+                                        {% else %}
+                                            {{ item.remaining_count }} topic(s) remaining to activate
+                                        {% endif %}
+                                    </span>
+                                </a>
+                            {% endfor %}
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Step 3: Select & Activate Topics -->
+                <div class="col-lg-8">
+                    {% if selected_sc_item %}
+                        <div class="glass-card mb-4">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                                <div>
+                                    <h5 class="fw-bold mb-0">
+                                        <i class="bi bi-3-circle-fill text-success me-2"></i>{{ selected_sc_item.subcourse.name }} — Available Topics
+                                    </h5>
+                                    <span class="text-secondary small">Select a single topic or multiple topics and click <strong>Activate</strong> to release 15 MCQs per topic to students.</span>
+                                </div>
+                                {% if selected_sc_item.is_completed %}
+                                    <span class="badge bg-success py-2 px-3"><i class="bi bi-patch-check-fill me-1"></i>Subcourse Completed</span>
+                                {% endif %}
+                            </div>
+
+                            {% if available_topics %}
+                                <form method="post" action="{% url 'trainer_activate_topics' %}">
+                                    {% csrf_token %}
+                                    <input type="hidden" name="batch_id" value="{{ selected_batch.batch_id }}">
+                                    <input type="hidden" name="batch_subcourse_id" value="{{ selected_sc_item.batch_subcourse.batch_subcourse_id }}">
+
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <label class="small text-info d-flex align-items-center gap-2" style="cursor:pointer">
+                                            <input type="checkbox" id="select-all-topics" class="form-check-input m-0">
+                                            <span>Select All Available Topics ({{ available_topics|length }})</span>
+                                        </label>
+                                        <span class="text-secondary small">15 MCQs • 1 Mark each = 15 Marks / topic</span>
+                                    </div>
+
+                                    <div class="d-flex flex-column gap-2 mb-3 scroll-panel-sm">
+                                        {% for topic in available_topics %}
+                                            <label class="d-flex align-items-center justify-content-between gap-3 p-3 rounded border border-secondary bg-dark bg-opacity-50 text-white" style="cursor:pointer">
+                                                <div class="d-flex align-items-center gap-3">
+                                                    <input type="checkbox" name="topic_ids" value="{{ topic.topic_id }}" class="form-check-input topic-cb m-0">
+                                                    <div>
+                                                        <strong class="d-block">{{ topic.order }}. {{ topic.title }}</strong>
+                                                        <span class="text-secondary small">{{ selected_sc_item.subcourse.name }} • {{ topic.bank_count|default:50 }} MCQs in Question Bank → Draws 15 Random MCQs for Batch</span>
+                                                    </div>
+                                                </div>
+                                                <span class="badge bg-warning text-dark">Ready to Activate</span>
+                                            </label>
+                                        {% endfor %}
+                                    </div>
+
+                                    <button type="submit" class="btn btn-primary px-4">
+                                        <i class="bi bi-lightning-charge-fill me-1"></i>Activate Selected Topic(s) for Students
+                                    </button>
+                                </form>
+                            {% else %}
+                                <div class="alert alert-success small mb-0">
+                                    <i class="bi bi-check-circle-fill me-2"></i>
+                                    All topics under <strong>{{ selected_sc_item.subcourse.name }}</strong> have been activated! This subcourse is automatically marked as <strong>Completed</strong> across Admin, Trainer, and Student panels.
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <!-- Already Activated / Completed Topics in this Subcourse (Locked from re-selection) -->
+                        <div class="glass-card">
+                            <h5 class="fw-bold mb-3">
+                                <i class="bi bi-check2-circle text-success me-2"></i>Completed / Activated Topics in {{ selected_sc_item.subcourse.name }} ({{ activated_topics_in_sc|length }})
+                            </h5>
+                            {% if activated_topics_in_sc %}
+                                <div class="d-flex flex-column gap-2 scroll-panel-sm">
+                                    {% for act in activated_topics_in_sc %}
+                                        <div class="d-flex align-items-center justify-content-between p-2 px-3 rounded border border-success border-opacity-25 bg-success bg-opacity-10">
+                                            <div>
+                                                <strong class="text-white small d-block">
+                                                    <i class="bi bi-check-circle-fill text-success me-1"></i>{{ act.topic.title }}
+                                                </strong>
+                                                <span class="text-secondary" style="font-size:.75rem">Activated on {{ act.activated_at|date:"M d, Y H:i" }} • Live in Student Examination tab</span>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-2">
+                                                <span class="badge bg-success">Activated</span>
+                                                <a href="{% url 'trainer_exam_performance' %}?batch_id={{ selected_batch.batch_id }}&subcourse_id={{ selected_sc_item.subcourse.subcourse_id }}&topic_id={{ act.topic.topic_id }}&tab=topic"
+                                                   class="btn btn-sm btn-outline-info py-0 px-2">Results</a>
+                                            </div>
+                                        </div>
+                                    {% endfor %}
+                                </div>
+                            {% else %}
+                                <p class="text-secondary small mb-0">No topics activated under {{ selected_sc_item.subcourse.name }} yet.</p>
+                            {% endif %}
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        {% else %}
+            <div class="glass-card text-center py-5">
+                <i class="bi bi-layers fs-1 text-secondary d-block mb-2"></i>
+                <h5 class="text-white">No Subcourses Allocated to "{{ selected_batch.batch_title }}"</h5>
+                <p class="text-secondary small mb-0">Ask your Institute Admin to allocate subcourses (such as HTML, CSS, JavaScript, Python, Django, MySQL) to this batch.</p>
+            </div>
+        {% endif %}
+    {% endif %}
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var selectAll = document.getElementById('select-all-topics');
+    if (selectAll) {
+        selectAll.addEventListener('change', function () {
+            document.querySelectorAll('.topic-cb').forEach(function (cb) {
+                cb.checked = selectAll.checked;
+            });
+        });
+    }
+});
+</script>
+{% endblock %}

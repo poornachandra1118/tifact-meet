@@ -1,0 +1,126 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ institute_brand.name|default:"Institute" }} Admin Panel{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261219g" />
+</head>
+<body class="trainer-topnav-body">
+
+    <!-- ── Sticky Top Navigation Bar (Desktop 2-Tier Full Nav | Mobile Slim Header) ── -->
+    <header class="tr-topbar">
+        <div class="tr-topbar-inner">
+            <a href="{% url 'admin_panel_dashboard' %}" class="tr-brand">
+                <span class="tr-brand-logo">
+                    {% if institute_brand.logo_url %}
+                        <img src="{{ institute_brand.logo_url }}" alt="{{ institute_brand.name }} Logo">
+                    {% else %}
+                        <i class="bi bi-building-fill"></i>
+                    {% endif %}
+                </span>
+                <span>
+                    <span class="tr-brand-name text-gradient" title="{{ institute_brand.name|default:'Institute' }} Admin Panel">{{ institute_brand.name|default:"Institute" }}</span>
+                    <span class="tr-brand-sub">Admin Panel</span>
+                </span>
+            </a>
+
+            <!-- Right: Admin Profile, Plan & Expiry Chip + Logout -->
+            <div class="tr-user-area">
+                {% if admin_profile %}
+                <a href="{% url 'admin_panel_subscription' %}" class="badge text-decoration-none d-none d-lg-inline-flex align-items-center gap-1 py-2 px-3" style="{% if admin_profile.is_free_trial %}background:rgba(16,185,129,.22);color:#6ee7b7;border:1px solid rgba(16,185,129,.45){% else %}background:rgba(139,92,246,.28);color:#e9d5ff;border:1px solid rgba(167,139,250,.4){% endif %}" title="{% if admin_profile.subscription_start_date %}Active from {{ admin_profile.subscription_start_date|date:'M d, Y' }}{% endif %}{% if admin_profile.subscription_end_date %} • Expires {{ admin_profile.subscription_end_date|date:'M d, Y' }}{% endif %}">
+                    <i class="bi bi-gem"></i>
+                    <span>{{ admin_profile.get_subscription_plan_display }}</span>
+                    {% if admin_profile.subscription_end_date %}
+                    <span class="opacity-75 ms-1">&bull; Exp {{ admin_profile.subscription_end_date|date:"M d" }}</span>
+                    {% endif %}
+                </a>
+                {% endif %}
+
+                <div class="tr-user-chip" title="{{ admin_profile.admin_fullname|default:request.session.admin_fullname|default:'Admin' }}">
+                    <span class="tr-avatar" style="background:linear-gradient(135deg,#6366f1,#8b5cf6)">{{ admin_profile.admin_fullname|default:request.session.admin_fullname|default:"AD"|slice:":2"|upper }}</span>
+                    <span class="tr-user-meta">
+                        <span class="tr-user-name">{{ admin_profile.admin_fullname|default:request.session.admin_fullname|default:"Admin" }}</span>
+                        <span class="tr-user-meta-sub">Institute Admin</span>
+                    </span>
+                </div>
+                <a href="{% url 'admin_panel_logout' %}" class="tr-logout-btn" title="Logout" data-confirm-logout="true" data-logout-panel="Admin Panel">
+                    <i class="bi bi-box-arrow-right"></i>
+                    <span class="logout-label">Logout</span>
+                </a>
+            </div>
+        </div>
+
+        <!-- Desktop Top Navigation Tabs Strip (All 11 Admin Modules) -->
+        <nav class="tr-topbar-navrow" aria-label="Admin navigation">
+            <div class="tr-topbar-navrow-inner">
+                <a href="{% url 'admin_panel_dashboard' %}" class="tr-top-nav-link {% if active_nav == 'dashboard' or not active_nav %}active{% endif %}"><i class="bi bi-grid-fill"></i> Dashboard</a>
+                <a href="{% url 'admin_panel_branches' %}" class="tr-top-nav-link {% if active_nav == 'branches' %}active{% endif %}"><i class="bi bi-diagram-3-fill"></i> Branches</a>
+                <a href="{% url 'admin_panel_employees' %}" class="tr-top-nav-link {% if active_nav == 'employees' %}active{% endif %}"><i class="bi bi-people-fill"></i> Employees</a>
+                <a href="{% url 'admin_panel_batches' %}" class="tr-top-nav-link {% if active_nav == 'batches' %}active{% endif %}"><i class="bi bi-collection-fill"></i> Batches</a>
+                <a href="{% url 'admin_panel_attendance' %}" class="tr-top-nav-link {% if active_nav == 'attendance' %}active{% endif %}"><i class="bi bi-clipboard-check-fill"></i> Attendance</a>
+                <a href="{% url 'admin_panel_students' %}" class="tr-top-nav-link {% if active_nav == 'students' %}active{% endif %}"><i class="bi bi-mortarboard-fill"></i> Students</a>
+                <a href="{% url 'admin_panel_courses' %}" class="tr-top-nav-link {% if active_nav == 'courses' %}active{% endif %}"><i class="bi bi-book-half"></i> Courses</a>
+                <a href="{% url 'admin_panel_question_bank' %}" class="tr-top-nav-link {% if active_nav == 'question_bank' %}active{% endif %}"><i class="bi bi-database-fill-check"></i> Question Bank</a>
+                <a href="{% url 'admin_panel_branding' %}" class="tr-top-nav-link {% if active_nav == 'branding' %}active{% endif %}"><i class="bi bi-palette-fill"></i> Branding</a>
+                <a href="{% url 'admin_panel_subscription' %}" class="tr-top-nav-link {% if active_nav == 'subscription' %}active{% endif %}"><i class="bi bi-gem"></i> Subscription</a>
+                <a href="{% url 'admin_panel_ai_assistant' %}" class="tr-top-nav-link {% if active_nav == 'ai_assistant' %}active{% endif %}"><i class="bi bi-stars"></i> AI Assistance</a>
+            </div>
+        </nav>
+    </header>
+
+    {% block main %}{% endblock %}
+
+    <!-- ── Mobile Bottom-Center Concentric Half-Circle Radial Menu (11 Admin Tabs) ── -->
+    <div id="admRadialBackdrop" class="tr-radial-backdrop" aria-hidden="true"></div>
+    <nav id="admRadialDock" class="tr-radial-dock tr-radial-dock-admin" aria-label="Mobile admin navigation">
+        <div class="tr-radial-arc-halo" aria-hidden="true"></div>
+        <!-- Inner 5 Core Tabs -->
+        <a href="{% url 'admin_panel_dashboard' %}" class="tr-radial-item {% if active_nav == 'dashboard' or not active_nav %}active{% endif %}" data-slot="1" title="Dashboard"><i class="bi bi-grid-fill"></i><span>Home</span></a>
+        <a href="{% url 'admin_panel_branches' %}" class="tr-radial-item {% if active_nav == 'branches' %}active{% endif %}" data-slot="2" title="Branches"><i class="bi bi-diagram-3-fill"></i><span>Branches</span></a>
+        <a href="{% url 'admin_panel_students' %}" class="tr-radial-item {% if active_nav == 'students' %}active{% endif %}" data-slot="3" title="Students"><i class="bi bi-mortarboard-fill"></i><span>Students</span></a>
+        <a href="{% url 'admin_panel_batches' %}" class="tr-radial-item {% if active_nav == 'batches' %}active{% endif %}" data-slot="4" title="Batches &amp; Records"><i class="bi bi-collection-fill"></i><span>Batches</span></a>
+        <a href="{% url 'admin_panel_ai_assistant' %}" class="tr-radial-item {% if active_nav == 'ai_assistant' %}active{% endif %}" data-slot="5" title="AI Assistance"><i class="bi bi-stars"></i><span>AI</span></a>
+        <!-- Outer 6 Tabs -->
+        <a href="{% url 'admin_panel_employees' %}" class="tr-radial-item {% if active_nav == 'employees' %}active{% endif %}" data-slot="6" title="Employees"><i class="bi bi-people-fill"></i><span>Staff</span></a>
+        <a href="{% url 'admin_panel_attendance' %}" class="tr-radial-item {% if active_nav == 'attendance' %}active{% endif %}" data-slot="7" title="Attendance"><i class="bi bi-clipboard-check-fill"></i><span>Attend</span></a>
+        <a href="{% url 'admin_panel_courses' %}" class="tr-radial-item {% if active_nav == 'courses' %}active{% endif %}" data-slot="8" title="Courses"><i class="bi bi-book-half"></i><span>Courses</span></a>
+        <a href="{% url 'admin_panel_question_bank' %}" class="tr-radial-item {% if active_nav == 'question_bank' %}active{% endif %}" data-slot="9" title="Question Bank"><i class="bi bi-database-fill-check"></i><span>Q-Bank</span></a>
+        <a href="{% url 'admin_panel_branding' %}" class="tr-radial-item {% if active_nav == 'branding' %}active{% endif %}" data-slot="10" title="Institute Branding"><i class="bi bi-palette-fill"></i><span>Brand</span></a>
+        <a href="{% url 'admin_panel_subscription' %}" class="tr-radial-item {% if active_nav == 'subscription' %}active{% endif %}" data-slot="11" title="Subscription"><i class="bi bi-gem"></i><span>Plan</span></a>
+        <button id="admRadialFab" type="button" class="tr-radial-fab" aria-expanded="false" aria-label="Open mobile menu">
+            <i class="bi bi-grid-fill fab-icon"></i>
+            <span class="fab-text">Menu</span>
+        </button>
+    </nav>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="{% static 'js/app.js' %}?v=20261206d"></script>
+    <script src="{% static 'js/logout-confirm.js' %}?v=20261219a"></script>
+    <script>
+    (function () {
+        var dock = document.getElementById('admRadialDock');
+        var fab = document.getElementById('admRadialFab');
+        var backdrop = document.getElementById('admRadialBackdrop');
+        if (!dock || !fab) return;
+        var iconEl = fab.querySelector('.fab-icon');
+        var textEl = fab.querySelector('.fab-text');
+        function setOpen(open) {
+            dock.classList.toggle('is-open', open);
+            if (backdrop) backdrop.classList.toggle('is-open', open);
+            fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (iconEl) iconEl.className = open ? 'bi bi-x-lg fab-icon' : 'bi bi-grid-fill fab-icon';
+            if (textEl) textEl.textContent = open ? 'Close' : 'Menu';
+        }
+        fab.addEventListener('click', function () { setOpen(!dock.classList.contains('is-open')); });
+        if (backdrop) backdrop.addEventListener('click', function () { setOpen(false); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && dock.classList.contains('is-open')) setOpen(false); });
+    })();
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

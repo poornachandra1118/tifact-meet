@@ -1,0 +1,142 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ live_class.session_title }} | Student Live Classroom</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261219g" />
+</head>
+<body class="meeting-body">
+
+    <!-- Waiting for Trainer Approval Overlay -->
+    <div id="waiting-overlay" class="waiting-overlay">
+        <div class="glass-card waiting-card p-4 p-md-5">
+            <div class="spinner-border text-primary mb-3" role="status" style="width:3rem;height:3rem;"></div>
+            <h4 id="waiting-status-title" class="fw-bold text-white mb-2">{% if is_already_approved %}Rejoining Live Session...{% else %}Waiting for Trainer Approval{% endif %}</h4>
+            <p id="waiting-status-text" class="text-secondary small mb-3">
+                {% if is_already_approved %}
+                    You are already approved for <strong class="text-white">{{ live_class.session_title }}</strong> ({{ batch.batch_title }}). Connecting you directly into the class...
+                {% else %}
+                    You are requesting to join <strong class="text-white">{{ live_class.session_title }}</strong>
+                    ({{ batch.batch_title }}). Please wait while <strong class="text-info">{{ trainer.trainer_full_name }}</strong> allows you into the class.
+                {% endif %}
+            </p>
+            <div class="badge bg-secondary mb-4 px-3 py-2">Meeting ID: {{ live_class.meeting_id }}</div>
+            <div>
+                <a id="waiting-cancel-btn" href="{% url 'student_dashboard' %}" class="btn btn-sm btn-secondary">
+                    <i class="bi bi-arrow-left me-1"></i>Cancel &amp; Return to Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Header -->
+    <div class="header-bar">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <span class="fs-5 fw-bold text-white">{{ live_class.session_title }}</span>
+            <span class="badge bg-secondary">{{ batch.batch_title }}</span>
+            <span id="timer" class="text-secondary small fw-semibold">00:00:00</span>
+            <span id="ws-status-badge" class="badge bg-warning text-dark">Connecting...</span>
+        </div>
+        <div class="d-flex align-items-center gap-3">
+            <button id="audio-unlock-btn" class="btn btn-sm btn-warning d-none">
+                <i class="bi bi-volume-up-fill me-1"></i>Click to Enable Audio
+            </button>
+            <span class="text-secondary small d-none d-md-inline">Trainer: <strong class="text-white">{{ trainer.trainer_full_name }}</strong></span>
+        </div>
+    </div>
+
+    <!-- Main Room -->
+    <div class="meeting-container">
+        <!-- Video Section -->
+        <div class="video-section">
+            <!-- Screen Share Spotlight Stage (automatically displayed when trainer shares screen) -->
+            <div id="screen-share-stage" class="screen-share-stage d-none">
+                <video id="screen-share-video" autoplay playsinline></video>
+                <div class="video-label">
+                    <i class="bi bi-projector-fill text-primary me-1"></i>
+                    <span id="screen-share-label">Trainer's Shared Screen</span>
+                </div>
+            </div>
+
+            <!-- Video Grid -->
+            <div id="video-grid" class="video-grid">
+                <!-- Local Video (Student) -->
+                <div class="video-wrapper" id="local-video-container">
+                    <video id="local-video" autoplay playsinline muted></video>
+                    <div class="video-label">
+                        <span id="local-username">{{ student.student_fullname }} (You)</span>
+                        <span class="badge bg-success ms-1">Student</span>
+                        <span id="local-hand-indicator" class="badge hand-raised-badge ms-1 d-none">✋ Raised Hand</span>
+                        <span id="local-mic-indicator" class="text-danger ms-1"><i class="bi bi-mic-mute-fill"></i></span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Video Controls -->
+            <div class="video-controls">
+                <button id="toggle-mic" class="control-btn muted" title="Unmute / Mute Mic"><i class="bi bi-mic-mute-fill"></i></button>
+                <button id="toggle-video" class="control-btn muted" title="Toggle Camera"><i class="bi bi-camera-video-off-fill"></i></button>
+                <button id="share-screen" class="control-btn" title="Share Screen (requires trainer permission)" disabled>
+                    <i class="bi bi-projector-fill"></i>
+                    <i id="screen-lock-icon" class="bi bi-lock-fill text-warning small ms-1"></i>
+                </button>
+                <button id="raise-hand" class="control-btn" title="Raise Hand"><i class="bi bi-hand-index-thumb"></i></button>
+                <button id="leave-class" class="control-btn btn-danger" title="Leave Classroom"><i class="bi bi-telephone-x-fill"></i></button>
+            </div>
+        </div>
+
+        <!-- Side Panel -->
+        <div class="side-panel">
+            <div class="side-panel-tabs">
+                <div class="side-panel-tab active" data-target="chat-tab"><i class="bi bi-chat-text-fill me-1"></i>Chat</div>
+                <div class="side-panel-tab" data-target="participants-tab"><i class="bi bi-people-fill me-1"></i>Peers (<span id="participant-count">1</span>)</div>
+                <div class="side-panel-tab" data-target="announcements-tab"><i class="bi bi-megaphone-fill me-1"></i>Announce</div>
+            </div>
+            <div class="side-panel-content">
+                <!-- Chat -->
+                <div id="chat-tab" class="tab-pane h-100 d-flex flex-column">
+                    <div id="chat-message-list" class="chat-message-list overflow-y-auto" style="max-height:calc(100vh - 260px)"></div>
+                    <div class="chat-input-area mt-2">
+                        <div class="input-group">
+                            <input type="text" id="chat-input" class="form-control form-control-sm" placeholder="Send a message in class...">
+                            <button id="send-chat-btn" class="btn btn-sm btn-primary"><i class="bi bi-send-fill"></i></button>
+                        </div>
+                    </div>
+                </div>
+                <!-- Participants -->
+                <div id="participants-tab" class="tab-pane d-none">
+                    <ul id="participant-list" class="list-group list-group-flush bg-transparent"></ul>
+                </div>
+                <!-- Announcements -->
+                <div id="announcements-tab" class="tab-pane d-none">
+                    <div id="announcement-list" class="mb-3 overflow-y-auto" style="max-height:calc(100vh - 300px)"></div>
+                    <p class="text-secondary small text-center mt-4">Trainer announcements appear here in real time.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="toast-container position-fixed top-0 end-0 p-3"></div>
+
+    <script>
+        window.classroomConfig = {
+            meetingKey: "{{ live_class.meeting_id|escapejs }}",
+            userId: "{{ student.student_id|escapejs }}",
+            username: "{{ student.student_username|escapejs }}",
+            fullName: "{{ student.student_fullname|escapejs }}",
+            isTrainer: false,
+            isAlreadyApproved: {% if is_already_approved %}true{% else %}false{% endif %},
+            startedAt: "{{ started_iso|escapejs }}",
+            dashboardUrl: "{% url 'student_dashboard' %}"
+        };
+    </script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{% static 'js/app.js' %}"></script>
+    <script src="{% static 'js/webrtc.js' %}?v=20261219b"></script>
+    <script src="{% static 'js/meeting.js' %}?v=20261219b"></script>
+</body>
+</html>

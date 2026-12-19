@@ -1,0 +1,531 @@
+{% extends 'admin_meet/Base.html' %}
+{% load static %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center g-3">
+        <div class="col-lg-6">
+            <div>
+                <h1 class="h2 fw-bold text-gradient mb-1">Admin Panel</h1>
+                <p class="text-secondary mb-0">Institute-wide &amp; branch-wise analytics, batches, attendance, and operations.</p>
+            </div>
+        </div>
+        <div class="col-lg-6 d-flex justify-content-lg-end align-items-center gap-2 flex-wrap">
+            <!-- Branch Filter -->
+            <form method="get" action="{% url 'admin_panel_dashboard' %}" class="d-flex align-items-center gap-2">
+                <select name="branch" class="form-select form-select-sm bg-dark text-white border-secondary" style="min-width:210px" onchange="this.form.submit()" aria-label="Filter dashboard by branch">
+                    <option value="">All Branches (Overall)</option>
+                    {% for br in branches %}
+                    <option value="{{ br.branch_id }}" {% if selected_branch_id == br.branch_id|stringformat:'s' %}selected{% endif %}>{{ br.branch_name }} ({{ br.branch_code }})</option>
+                    {% endfor %}
+                </select>
+                {% if selected_branch_id %}
+                <a href="{% url 'admin_panel_dashboard' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                {% endif %}
+            </form>
+            <a href="{% url 'admin_panel_branches' %}" class="btn btn-secondary btn-sm">
+                <i class="bi bi-diagram-3 me-1"></i>Branches
+            </a>
+            <a href="{% url 'admin_panel_batches' %}" class="btn btn-primary btn-sm">
+                <i class="bi bi-plus-circle me-1"></i>Manage Batches
+            </a>
+        </div>
+    </div>
+
+    {% if selected_branch_id %}
+    <div class="alert alert-info py-2 px-3 small d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+        <span><i class="bi bi-funnel-fill me-2 text-info"></i>Showing statistics strictly filtered for branch: <strong>{{ selected_branch_name }}</strong></span>
+        <a href="{% url 'admin_panel_dashboard' %}" class="btn btn-sm btn-info text-dark fw-semibold py-1 px-3"><i class="bi bi-grid-fill me-1"></i>View All Branches</a>
+    </div>
+    {% endif %}
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    {% if admin_profile and admin_profile.is_free_trial %}
+    <div class="glass-card mb-4 py-3 px-4 d-flex justify-content-between align-items-center flex-wrap gap-3" style="border-left:4px solid var(--success) !important; background: rgba(16, 185, 129, 0.08);">
+        <div class="d-flex align-items-center gap-3 flex-wrap">
+            <span class="badge bg-success px-3 py-2"><i class="bi bi-gift-fill me-1"></i>14-Day Free Trial Active</span>
+            <div class="small">
+                <span class="text-white fw-semibold">Full Access Enabled</span>
+                <span class="text-secondary d-block">
+                    Approved: <strong class="text-white">{{ admin_profile.subscription_start_date|date:"M d, Y" }}</strong>
+                    &bull; Expires: <strong class="text-warning">{{ admin_profile.subscription_end_date|date:"M d, Y" }}</strong>
+                    {% if admin_profile.days_remaining is not None %}({{ admin_profile.days_remaining }} day(s) remaining){% endif %}
+                </span>
+            </div>
+        </div>
+        <a href="{% url 'admin_panel_subscription' %}" class="btn btn-sm btn-outline-success">
+            <i class="bi bi-gem me-1"></i>Subscription
+        </a>
+    </div>
+    {% endif %}
+
+    <!-- 12 Real-DB KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-diagram-3 me-1 text-info"></i>Total Branches</span>
+                <span class="fs-3 fw-bold text-white">{{ kpis.total_branches }}</span>
+                <small class="text-success d-block">{{ kpis.active_branches }} active</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-easel2 me-1 text-primary"></i>Total Trainers</span>
+                <span class="fs-3 fw-bold text-primary">{{ kpis.total_trainers }}</span>
+                <small class="text-secondary d-block">Assigned faculty</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-mortarboard me-1 text-success"></i>Total Students</span>
+                <span class="fs-3 fw-bold text-success">{{ kpis.total_students }}</span>
+                <small class="text-secondary d-block">Registered</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-person-check me-1 text-success"></i>Active Students</span>
+                <span class="fs-3 fw-bold text-white">{{ kpis.active_students }}</span>
+                <small class="text-success d-block">Currently active</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-award me-1 text-warning"></i>Completed Students</span>
+                <span class="fs-3 fw-bold text-warning">{{ kpis.completed_students }}</span>
+                <small class="text-secondary d-block">All subcourses completed</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-book-half me-1 text-info"></i>Total Courses</span>
+                <span class="fs-3 fw-bold text-info">{{ kpis.total_courses }}</span>
+                <small class="text-secondary d-block">Curricula</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-layers me-1 text-primary"></i>Total Subcourses</span>
+                <span class="fs-3 fw-bold text-white">{{ kpis.total_subcourses }}</span>
+                <small class="text-secondary d-block">Modules</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-collection me-1 text-info"></i>Total Batches</span>
+                <span class="fs-3 fw-bold text-white">{{ kpis.total_batches }}</span>
+                <small class="text-info d-block">{{ kpis.ongoing_batches }} ongoing / {{ kpis.completed_batches }} done</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-camera-video me-1 text-warning"></i>Sessions Conducted</span>
+                <span class="fs-3 fw-bold text-warning">{{ kpis.sessions_conducted }}</span>
+                <small class="text-secondary d-block">{{ kpis.total_sessions_all }} total scheduled</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-graph-up me-1 text-success"></i>Avg Attendance</span>
+                <span class="fs-3 fw-bold text-success">{{ kpis.avg_attendance }}%</span>
+                <small class="text-secondary d-block">{{ kpis.attendance_records }} record(s)</small>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-arrow-up-circle me-1 text-info"></i>Highest Attendance</span>
+                <span class="fs-3 fw-bold text-info">{{ kpis.highest_attendance }}%</span>
+                {% if kpis.highest_attendance_student %}
+                <small class="text-white fw-semibold d-block text-truncate" title="{{ kpis.highest_attendance_student }}">
+                    <a href="{% url 'admin_panel_student_detail' kpis.highest_attendance_student_id %}" class="text-white text-decoration-none"><i class="bi bi-person-fill text-info me-1"></i>{{ kpis.highest_attendance_student }}</a>
+                </small>
+                <small class="text-secondary d-block text-truncate" style="font-size:.72rem" title="{{ kpis.highest_attendance_branch }}"><i class="bi bi-building me-1"></i>{{ kpis.highest_attendance_branch }}</small>
+                {% else %}
+                <small class="text-secondary d-block">Peak session mark</small>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block"><i class="bi bi-arrow-down-circle me-1 text-danger"></i>Lowest Attendance</span>
+                <span class="fs-3 fw-bold text-danger">{{ kpis.lowest_attendance }}%</span>
+                {% if kpis.lowest_attendance_student %}
+                <small class="text-white fw-semibold d-block text-truncate" title="{{ kpis.lowest_attendance_student }}">
+                    <a href="{% url 'admin_panel_student_detail' kpis.lowest_attendance_student_id %}" class="text-white text-decoration-none"><i class="bi bi-person-fill text-danger me-1"></i>{{ kpis.lowest_attendance_student }}</a>
+                </small>
+                <small class="text-secondary d-block text-truncate" style="font-size:.72rem" title="{{ kpis.lowest_attendance_branch }}"><i class="bi bi-building me-1"></i>{{ kpis.lowest_attendance_branch }}</small>
+                {% else %}
+                <small class="text-secondary d-block">Lowest recorded</small>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Visual Charts Row -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-8">
+            <div class="glass-card h-100 p-3">
+                <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold mb-0"><i class="bi bi-bar-chart-fill text-primary me-2"></i>Branch-Wise Performance (Trainers, Students, Courses &amp; Batches)</h5>
+                        <span class="text-secondary small">Showing active trainers, unique active students, courses &amp; active batches per branch</span>
+                    </div>
+                    <span class="badge bg-secondary">{{ selected_branch_name }}</span>
+                </div>
+                <div style="height:260px;position:relative">
+                    <canvas id="branchOverviewChart"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="glass-card h-100 p-3">
+                <h5 class="fw-bold mb-2"><i class="bi bi-pie-chart-fill text-success me-2"></i>Attendance Analytics</h5>
+                <div style="height:190px;position:relative">
+                    <canvas id="attendanceDistChart"></canvas>
+                </div>
+                <div class="d-flex justify-content-between text-center mt-2 pt-2 border-top border-secondary border-opacity-25 small gap-1">
+                    <div class="flex-fill">
+                        <span class="text-secondary d-block">Avg</span>
+                        <strong class="text-success">{{ kpis.avg_attendance }}%</strong>
+                    </div>
+                    <div class="flex-fill" style="min-width:0">
+                        <span class="text-secondary d-block">Highest</span>
+                        <strong class="text-info">{{ kpis.highest_attendance }}%</strong>
+                        {% if kpis.highest_attendance_student %}
+                        <span class="text-white d-block text-truncate" style="font-size:.68rem" title="{{ kpis.highest_attendance_student }} ({{ kpis.highest_attendance_branch }})">{{ kpis.highest_attendance_student }}</span>
+                        <span class="text-secondary d-block text-truncate" style="font-size:.64rem">{{ kpis.highest_attendance_branch }}</span>
+                        {% endif %}
+                    </div>
+                    <div class="flex-fill" style="min-width:0">
+                        <span class="text-secondary d-block">Lowest</span>
+                        <strong class="text-danger">{{ kpis.lowest_attendance }}%</strong>
+                        {% if kpis.lowest_attendance_student %}
+                        <span class="text-white d-block text-truncate" style="font-size:.68rem" title="{{ kpis.lowest_attendance_student }} ({{ kpis.lowest_attendance_branch }})">{{ kpis.lowest_attendance_student }}</span>
+                        <span class="text-secondary d-block text-truncate" style="font-size:.64rem">{{ kpis.lowest_attendance_branch }}</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 6 Dashboard Sections: Branch-wise Statistics & Subcourses -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-8">
+            <div class="glass-card h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold mb-0"><i class="bi bi-building-check text-info me-2"></i>Branch-Wise Breakdown (Trainers, Students, Courses, Batches &amp; Attendance)</h5>
+                        <span class="text-secondary small">Distinct database counts per branch — click a branch to drill in.</span>
+                    </div>
+                    <a href="{% url 'admin_panel_branches' %}" class="btn btn-sm btn-outline-info">Manage Branches</a>
+                </div>
+                {% if branch_breakdown %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-hover align-middle mb-0 small">
+                        <thead>
+                            <tr>
+                                <th>Branch</th>
+                                <th>Manager</th>
+                                <th>Trainers</th>
+                                <th>Students (Act/Done)</th>
+                                <th>Courses</th>
+                                <th>Batches</th>
+                                <th>Attendance (Avg/Hi/Lo)</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in branch_breakdown %}
+                            <tr>
+                                <td>
+                                    {% if row.branch_id %}
+                                    <a href="{% url 'admin_panel_branch_detail' row.branch_id %}" class="fw-semibold text-white text-decoration-none">{{ row.branch_name }}</a>
+                                    <span class="text-secondary d-block" style="font-size:.72rem">{{ row.branch_code }} &bull; {{ row.city }}</span>
+                                    {% else %}
+                                    <span class="fw-semibold text-secondary">{{ row.branch_name }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ row.manager_name }}</td>
+                                <td><span class="badge bg-primary">{{ row.trainers }}</span></td>
+                                <td>
+                                    <strong class="text-white">{{ row.students }}</strong>
+                                    <span class="text-secondary">({{ row.active_students }}/{{ row.completed_students }})</span>
+                                </td>
+                                <td><span class="badge bg-info text-dark">{{ row.courses }}</span></td>
+                                <td>
+                                    <strong class="text-white">{{ row.batches }}</strong>
+                                    <span class="text-secondary">({{ row.ongoing_batches }} live)</span>
+                                </td>
+                                <td>
+                                    <span class="text-success fw-semibold">{{ row.avg_attendance }}%</span>
+                                    <span class="text-secondary d-block" style="font-size:.72rem">Hi: {{ row.high_attendance }}% / Lo: {{ row.low_attendance }}%</span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No branches configured yet. <a href="{% url 'admin_panel_branches' %}">Add your first branch</a> to track branch-wise metrics.</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-lg-4">
+            <div class="glass-card h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-layers-fill text-warning me-2"></i>Subcourses ({{ kpis.total_subcourses }})</h5>
+                    <a href="{% url 'admin_panel_courses' %}" class="btn btn-sm btn-outline-secondary">Courses</a>
+                </div>
+                {% if subcourse_breakdown %}
+                <div class="d-flex flex-column gap-2" style="max-height:280px;overflow-y:auto">
+                    {% for sc in subcourse_breakdown %}
+                    <div class="bg-dark bg-opacity-50 p-2 px-3 rounded border border-secondary border-opacity-25 d-flex justify-content-between align-items-center">
+                        <div class="min-w-0">
+                            <strong class="text-white small d-block text-truncate">{{ sc.name }}</strong>
+                            <span class="text-secondary" style="font-size:.72rem">{{ sc.course__course_title|default:"Reusable (No Parent)" }}</span>
+                        </div>
+                        <div class="text-end text-nowrap ms-2">
+                            <span class="badge bg-primary">{{ sc.topic_count }} topics</span>
+                            <span class="badge bg-secondary">{{ sc.batch_count }} batches</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No subcourses linked yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Active Live Sessions Monitor -->
+    {% if active_sessions %}
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="glass-card border-success" style="border-left:4px solid var(--success) !important">
+                <h5 class="fw-bold mb-2"><span class="pulsing-dot me-2"></span>Live Classes Running Right Now</h5>
+                <div class="row g-3 mt-1 scroll-panel-sm">
+                    {% for s in active_sessions %}
+                    <div class="col-md-6">
+                        <div class="bg-dark bg-opacity-50 p-3 rounded border border-success border-opacity-25 d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong class="text-white d-block">{{ s.session_title }}</strong>
+                                <span class="text-info small d-block">Batch: {{ s.batch.batch_title }}{% if s.batch.branch %} &bull; {{ s.batch.branch.branch_name }}{% endif %}</span>
+                                <span class="text-secondary small">Trainer: {{ s.batch.trainer.trainer_full_name }} &bull; ID: <code>{{ s.meeting_id }}</code></span>
+                            </div>
+                            <a href="{% url 'admin_panel_attendance' %}?batch_id={{ s.batch.batch_id }}&class_id={{ s.class_id }}" class="btn btn-sm btn-outline-success">Attendance</a>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Batch-Wise Records Overview Table -->
+    <div class="glass-card">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h4 class="fw-bold mb-0"><i class="bi bi-table text-primary me-2"></i>Batch-Wise Operational Records</h4>
+                <span class="text-secondary small">Students count, completed vs planned sessions, session durations, approximate end date, and attendance rate.</span>
+            </div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="status-filter-bar" data-filter-target="admin-dash-batches-body">
+                    <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                    <button type="button" class="filter-pill" data-filter-value="present">Present <span class="pill-count">0</span></button>
+                    <button type="button" class="filter-pill" data-filter-value="future">Future <span class="pill-count">0</span></button>
+                    <button type="button" class="filter-pill" data-filter-value="completed">Completed <span class="pill-count">0</span></button>
+                </div>
+                <a href="{% url 'admin_panel_attendance' %}" class="btn btn-sm btn-secondary">
+                    <i class="bi bi-clipboard-check me-1"></i>Attendance
+                </a>
+            </div>
+        </div>
+
+        {% if batch_records %}
+        <div class="table-search-bar row g-2 align-items-center mb-3" data-filter-target="admin-dash-batches-body">
+            <div class="col-md-4">
+                <div class="input-group input-group-sm">
+                    <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                    <input type="text" class="form-control" data-search-field="text" placeholder="Search batch title, branch, course, trainer...">
+                </div>
+            </div>
+            <div class="col-md-3">
+                <select class="form-select form-select-sm" data-search-field="trainer" data-search-match="exact">
+                    <option value="">All Trainers</option>
+                    {% for t in trainers %}
+                    <option value="{{ t.trainer_id }}">{{ t.trainer_full_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <select class="form-select form-select-sm" data-search-field="course" data-search-match="exact">
+                    <option value="">All Courses</option>
+                    {% for c in courses %}
+                    <option value="{{ c.course_id }}">{{ c.course_title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex align-items-center justify-content-between gap-2">
+                <span class="text-secondary small search-match-count text-nowrap"></span>
+                <button type="button" class="btn btn-sm btn-outline-secondary clear-search-btn" disabled>Clear</button>
+            </div>
+        </div>
+
+        <div class="table-scroll">
+            <table class="table table-dark table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Batch &amp; Course</th>
+                        <th>Branch</th>
+                        <th>Trainer</th>
+                        <th>Students</th>
+                        <th>Sessions Done</th>
+                        <th>Avg / Total Duration</th>
+                        <th>Approx. End Date</th>
+                        <th>Attendance</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody id="admin-dash-batches-body">
+                    {% for rec in batch_records %}
+                    <tr data-filter-status="{% if rec.batch.batch_status == 'completed' %}completed{% elif rec.planned_sessions > 0 and rec.remaining_sessions == 0 %}completed{% elif rec.batch.batch_status == 'started_soon' %}future{% else %}present{% endif %}" data-search-text="{{ rec.batch.batch_title }} {{ rec.batch.course.course_title }} {{ rec.batch.trainer.trainer_full_name }} {% if rec.batch.branch %}{{ rec.batch.branch.branch_name }}{% endif %} {{ rec.batch.batch_timing|default:'' }}" data-search-trainer="{{ rec.batch.trainer.trainer_id }}" data-search-course="{{ rec.batch.course.course_id }}">
+                        <td>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <a href="{% url 'admin_panel_batch_detail' rec.batch.batch_id %}" class="fw-bold text-white text-decoration-none">{{ rec.batch.batch_title }}</a>
+                                {% if rec.batch.batch_status == 'completed' or rec.planned_sessions > 0 and rec.remaining_sessions == 0 %}
+                                <span class="badge bg-secondary" style="font-size:.68rem">Completed</span>
+                                {% elif rec.batch.batch_status == 'started_soon' %}
+                                <span class="badge bg-info text-dark" style="font-size:.68rem">Started Soon</span>
+                                {% else %}
+                                <span class="badge bg-success" style="font-size:.68rem">On Going</span>
+                                {% endif %}
+                            </div>
+                            <span class="text-secondary small">{{ rec.batch.course.course_title }}</span>
+                            {% if rec.batch.batch_timing %}
+                            <span class="text-info small d-block">{{ rec.batch.batch_timing }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if rec.batch.branch %}
+                            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25">{{ rec.batch.branch.branch_name }}</span>
+                            {% else %}
+                            <span class="text-secondary small">Central</span>
+                            {% endif %}
+                        </td>
+                        <td>{{ rec.batch.trainer.trainer_full_name }}</td>
+                        <td><span class="badge bg-primary">{{ rec.enrolled_count }} student(s)</span></td>
+                        <td style="min-width:130px">
+                            <div class="small text-white mb-1">
+                                <strong>{{ rec.completed_count }}</strong>{% if rec.planned_sessions > 0 %} / {{ rec.planned_sessions }}{% endif %} <span class="text-secondary">done</span>
+                            </div>
+                            {% if rec.planned_sessions > 0 %}
+                            <div class="progress" style="height:6px;background:rgba(255,255,255,.1)">
+                                <div class="progress-bar bg-primary" style="width:{{ rec.progress_pct }}%"></div>
+                            </div>
+                            {% endif %}
+                        </td>
+                        <td>
+                            <span class="text-white d-block">{{ rec.avg_duration_min }}m / session</span>
+                            <span class="text-secondary small">Total: {{ rec.total_duration_label }}</span>
+                        </td>
+                        <td>
+                            {% if rec.approx_end_date %}
+                            <span class="text-white fw-semibold d-block">{{ rec.approx_end_date|date:"M d, Y" }}</span>
+                            {% else %}
+                            <span class="text-secondary d-block">&mdash;</span>
+                            {% endif %}
+                            <span class="text-secondary small">{{ rec.approx_end_note }}</span>
+                        </td>
+                        <td style="min-width:110px">
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="progress flex-grow-1" style="height:6px;background:rgba(255,255,255,.1)">
+                                    <div class="progress-bar bg-success" style="width:{{ rec.avg_attendance_rate }}%"></div>
+                                </div>
+                                <span class="small text-white">{{ rec.avg_attendance_rate }}%</span>
+                            </div>
+                        </td>
+                        <td>
+                            <a href="{% url 'admin_panel_batch_detail' rec.batch.batch_id %}" class="btn btn-sm btn-primary py-1 px-2">Manage</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-secondary small mb-0">No batches found for this selection. Go to <a href="{% url 'admin_panel_batches' %}">Batches &amp; Records</a> to create one.</p>
+        {% endif %}
+    </div>
+</main>
+{{ chart_payload|json_script:"admin-dashboard-chart-data" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function() {
+    const el = document.getElementById('admin-dashboard-chart-data');
+    if (!el || typeof Chart === 'undefined') return;
+    const data = JSON.parse(el.textContent);
+
+    const ctx1 = document.getElementById('branchOverviewChart');
+    if (ctx1) {
+        const labels = data.branch_labels.length ? data.branch_labels : ['No Branches Yet'];
+        new Chart(ctx1, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    { label: 'Unique Active Students', data: data.branch_students.length ? data.branch_students : [0], backgroundColor: 'rgba(16,185,129,0.75)', borderRadius: 6 },
+                    { label: 'Active Trainers', data: data.branch_trainers.length ? data.branch_trainers : [0], backgroundColor: 'rgba(59,130,246,0.75)', borderRadius: 6 },
+                    { label: 'Active Batches', data: data.branch_batches.length ? data.branch_batches : [0], backgroundColor: 'rgba(139,92,246,0.75)', borderRadius: 6 },
+                    { label: 'Courses', data: data.branch_courses.length ? data.branch_courses : [0], backgroundColor: 'rgba(245,158,11,0.75)', borderRadius: 6 }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#cbd5e1' } } },
+                scales: {
+                    x: { ticks: { color: '#94a3b8' }, grid: { color: 'rgba(255,255,255,0.05)' } },
+                    y: { beginAtZero: true, ticks: { color: '#94a3b8', precision: 0 }, grid: { color: 'rgba(255,255,255,0.08)' } }
+                }
+            }
+        });
+    }
+
+    const ctx2 = document.getElementById('attendanceDistChart');
+    if (ctx2) {
+        const counts = data.attendance_status_counts || [0, 0, 0, 0];
+        const hasAny = counts.some(v => v > 0);
+        new Chart(ctx2, {
+            type: 'doughnut',
+            data: {
+                labels: hasAny ? data.attendance_status_labels : ['No Records'],
+                datasets: [{
+                    data: hasAny ? counts : [1],
+                    backgroundColor: hasAny ? ['#10b981', '#f59e0b', '#38bdf8', '#ef4444'] : ['#334155'],
+                    borderWidth: 0
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '64%',
+                plugins: { legend: { position: 'bottom', labels: { color: '#cbd5e1', boxWidth: 12 } } }
+            }
+        });
+    }
+})();
+</script>
+{% endblock %}

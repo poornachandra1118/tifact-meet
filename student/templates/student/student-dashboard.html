@@ -1,0 +1,249 @@
+{% extends 'student/Base.html' %}
+{% load static %}
+
+{% block main %}
+<main class="sp-main">
+    <!-- Greeting Header -->
+    <div class="sp-page-header">
+        <div>
+            <h1 class="sp-page-title">Welcome back, <span id="welcome-name">{{ student.student_fullname }}</span></h1>
+            <p class="sp-page-subtitle">{% if institute_brand.name %}{{ institute_brand.name }} &bull; {% endif %}Here are your live classes, enrolled batches, completed courses, and upcoming work.</p>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <a href="{% url 'student_dashboard' %}" class="sp-btn-soft">
+                <i class="bi bi-arrow-clockwise"></i> Refresh Live Sessions
+            </a>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Active Live Class Banner -->
+    <section class="sp-live-banner">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <span class="sp-live-pill"><span class="sp-pulse-dot"></span>Live Classes Active Now</span>
+                <span class="small text-secondary">Click Join Class to request entry into your batch's ongoing live session.</span>
+            </div>
+        </div>
+        {% if active_sessions %}
+            <div class="row g-3">
+                {% for session in active_sessions %}
+                    <div class="col-md-6">
+                        <div class="sp-live-session-item">
+                            <div>
+                                <h5 class="fw-bold mb-1" style="font-size:1.02rem">{{ session.session_title }}</h5>
+                                <div class="small text-secondary d-flex flex-wrap gap-2">
+                                    <span><i class="bi bi-collection text-primary me-1"></i>Batch: <strong class="text-dark">{{ session.batch.batch_title }}</strong></span>
+                                    <span><i class="bi bi-person-fill text-primary me-1"></i>Trainer: <strong class="text-dark">{{ session.batch.trainer.trainer_full_name }}</strong></span>
+                                </div>
+                            </div>
+                            <a href="{% url 'student_meeting_room' session.meeting_id %}" class="sp-btn-emerald">
+                                <i class="bi bi-camera-video-fill"></i> Join Class
+                            </a>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="small text-secondary mb-0">No live classes are active for your batches right now. Refresh once your trainer starts the session.</p>
+        {% endif %}
+    </section>
+
+    <div class="row g-4">
+        <div class="col-lg-8">
+            <!-- Ongoing / Enrolled Batches -->
+            <section class="sp-card mb-4">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title">
+                        <i class="bi bi-collection-fill text-primary"></i>
+                        Enrolled Batches ({{ active_enrolled_batches|length }})
+                    </h2>
+                    <div class="sp-filter-bar" data-filter-target="student-batches-grid">
+                        <button type="button" class="sp-filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                        <button type="button" class="sp-filter-pill" data-filter-value="present">On Going <span class="pill-count">0</span></button>
+                        <button type="button" class="sp-filter-pill" data-filter-value="future">Started Soon <span class="pill-count">0</span></button>
+                    </div>
+                </div>
+                {% if active_enrolled_batches %}
+                    <div id="student-batches-grid" class="row g-3">
+                        {% for batch in active_enrolled_batches %}
+                            <div class="col-md-6" data-filter-status="{% if batch.batch_status == 'started_soon' %}future{% else %}present{% endif %}">
+                                <div class="sp-batch-card">
+                                    <div>
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                            <h5 class="fw-bold mb-0" style="font-size:1rem">{{ batch.batch_title }}</h5>
+                                            {% if not batch.is_active %}
+                                                <span class="sp-badge sp-badge-rose">Paused</span>
+                                            {% elif batch.batch_status == 'started_soon' %}
+                                                <span class="sp-badge sp-badge-sky">Started Soon</span>
+                                            {% else %}
+                                                <span class="sp-badge sp-badge-emerald"><i class="bi bi-broadcast"></i> On Going</span>
+                                            {% endif %}
+                                        </div>
+                                        <p class="small text-secondary mb-2">{{ batch.batch_descriptions|default:"No description available."|truncatechars:100 }}</p>
+                                        <div class="small text-secondary mb-1"><i class="bi bi-person-fill me-1 text-primary"></i>Trainer: <strong class="text-dark">{{ batch.trainer.trainer_full_name }}</strong></div>
+                                        {% if batch.branch %}
+                                            <div class="small text-secondary mb-2"><i class="bi bi-diagram-3-fill me-1 text-info"></i>Branch: <strong class="text-dark">{{ batch.branch.branch_name }}</strong></div>
+                                        {% endif %}
+                                        {% if batch.batch_timing %}
+                                            <span class="sp-timing-chip"><i class="bi bi-clock"></i> {{ batch.batch_timing }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <a href="{% url 'student_batch_details' batch.batch_id %}" class="sp-btn-primary w-100 mt-3">
+                                        <i class="bi bi-box-arrow-in-right"></i> Enter Classroom
+                                    </a>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-0">No active ongoing batches right now.</p>
+                {% endif %}
+            </section>
+
+            <!-- Completed Batches -->
+            <section class="sp-card mb-4" style="border-left: 4px solid #0284c7;">
+                <div class="sp-card-header">
+                    <div>
+                        <h2 class="sp-card-title">
+                            <i class="bi bi-patch-check-fill text-info"></i>
+                            Completed Batches ({{ completed_batches|length }})
+                        </h2>
+                        <p class="small text-secondary mb-0 mt-1">Batches you have completed. Click Enter Classroom to review batch details, topics, attendance, and grades.</p>
+                    </div>
+                </div>
+                {% if completed_batches %}
+                    <div id="student-completed-batches-grid" class="row g-3">
+                        {% for batch in completed_batches %}
+                            <div class="col-md-6">
+                                <div class="sp-batch-card is-completed">
+                                    <div>
+                                        <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                            <h5 class="fw-bold mb-0" style="font-size:1rem">{{ batch.batch_title }}</h5>
+                                            <span class="sp-badge sp-badge-sky"><i class="bi bi-check-circle-fill"></i> Completed</span>
+                                        </div>
+                                        <span class="sp-badge sp-badge-indigo mb-2">{{ batch.course.course_title }}</span>
+                                        <p class="small text-secondary mb-2">{{ batch.batch_descriptions|default:"No description available."|truncatechars:100 }}</p>
+                                        <div class="small text-secondary mb-1"><i class="bi bi-person-fill me-1 text-primary"></i>Trainer: <strong class="text-dark">{{ batch.trainer.trainer_full_name }}</strong></div>
+                                        {% if batch.branch %}
+                                            <div class="small text-secondary mb-2"><i class="bi bi-diagram-3-fill me-1 text-info"></i>Branch: <strong class="text-dark">{{ batch.branch.branch_name }}</strong></div>
+                                        {% endif %}
+                                        {% if batch.batch_timing %}
+                                            <span class="sp-timing-chip"><i class="bi bi-clock"></i> {{ batch.batch_timing }}</span>
+                                        {% endif %}
+                                    </div>
+                                    <a href="{% url 'student_batch_details' batch.batch_id %}" class="sp-btn-sky w-100 mt-3">
+                                        <i class="bi bi-box-arrow-in-right"></i> Enter Classroom
+                                    </a>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-0">No completed batches yet.</p>
+                {% endif %}
+            </section>
+
+            <!-- Recent Grades & Remarks -->
+            <section class="sp-card">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title">
+                        <i class="bi bi-award-fill text-warning"></i>
+                        Recent Grades &amp; Remarks
+                    </h2>
+                    <a href="{% url 'student_exam_performance' %}" class="small fw-semibold text-primary text-decoration-none">Exam Report <i class="bi bi-arrow-right"></i></a>
+                </div>
+                {% if recent_submissions %}
+                    <div class="table-responsive">
+                        <table class="sp-table">
+                            <thead>
+                                <tr>
+                                    <th>Assignment</th>
+                                    <th>Submitted On</th>
+                                    <th>Grade</th>
+                                    <th>Feedback</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for sub in recent_submissions %}
+                                    <tr>
+                                        <td class="fw-semibold">{{ sub.assignment.assignment_title }}</td>
+                                        <td class="text-secondary">{{ sub.submitted_at|date:"M d, Y" }}</td>
+                                        <td>
+                                            {% if sub.submitted_status == 'evaluated' %}
+                                                <span class="sp-badge sp-badge-emerald">{{ sub.marks_obtained }}/{{ sub.assignment.total_marks }} ({{ sub.grade }})</span>
+                                            {% else %}
+                                                <span class="sp-badge sp-badge-slate">{{ sub.get_submitted_status_display }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="text-secondary small">{{ sub.feedback|default:"-" }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-0">No assignment submissions recorded yet.</p>
+                {% endif %}
+            </section>
+        </div>
+
+        <!-- Right Column -->
+        <div class="col-lg-4">
+            {% if scheduled_sessions %}
+                <section class="sp-card mb-4">
+                    <div class="sp-card-header">
+                        <h2 class="sp-card-title"><i class="bi bi-calendar2-week-fill text-primary"></i> Upcoming Classes</h2>
+                    </div>
+                    <div class="d-flex flex-column gap-2">
+                        {% for s in scheduled_sessions %}
+                            <div class="sp-rail-item">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                    <strong class="small">{{ s.session_title }}</strong>
+                                    <span class="sp-badge sp-badge-indigo">{{ s.starting_time|time:"H:i" }}</span>
+                                </div>
+                                <span class="small text-secondary d-block">{{ s.batch.batch_title }}</span>
+                                <span class="small text-primary fw-semibold"><i class="bi bi-calendar3 me-1"></i>{{ s.scheduled_date|date:"M d, Y" }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                </section>
+            {% endif %}
+
+            <section class="sp-card">
+                <div class="sp-card-header">
+                    <h2 class="sp-card-title"><i class="bi bi-calendar-event-fill text-danger"></i> Pending Work</h2>
+                    {% if pending_assignments %}
+                        <span class="sp-badge sp-badge-rose">{{ pending_assignments|length }} Due</span>
+                    {% endif %}
+                </div>
+                <p class="small text-secondary mb-3">Submit your work before the due date.</p>
+                {% if pending_assignments %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for a in pending_assignments %}
+                            <div class="sp-rail-item">
+                                <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                    <span class="sp-badge sp-badge-rose"><i class="bi bi-clock-history"></i> Due {{ a.due_date|date:"M d, Y H:i" }}</span>
+                                    <a href="{% url 'student_batch_details' a.batch.batch_id %}" class="sp-btn-primary py-1 px-2" style="font-size:.75rem">Submit Now</a>
+                                </div>
+                                <strong class="d-block small mt-2">{{ a.assignment_title }}</strong>
+                                <span class="small text-secondary">Batch: {{ a.batch.batch_title }}</span>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="small text-secondary mb-0">You have no pending assignments right now!</p>
+                {% endif %}
+            </section>
+        </div>
+    </div>
+</main>
+{% endblock %}

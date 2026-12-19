@@ -1,0 +1,439 @@
+{% extends 'trainer/Base.html' %}
+{% load static %}
+
+{% block title %}{% if institute_brand.name %}{{ institute_brand.name }} — {% endif %}Examination Performance Dashboard{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-7">
+            <div class="d-flex align-items-center gap-3">
+                {% if institute_brand.logo_url %}
+                    <img src="{{ institute_brand.logo_url }}" alt="{{ institute_brand.name }} Logo" class="institute-logo-lg">
+                {% endif %}
+                <div>
+                    <h1 class="h2 fw-bold text-gradient mb-1">Trainer Examination Performance Dashboard</h1>
+                    <p class="text-secondary mb-0">Evaluate Topic-Wise, Subcourse-Wise, and Batch-Wise student examination results and rankings.</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-5 text-md-end mt-3 mt-md-0">
+            <div class="btn-group">
+                <a href="{% url 'trainer_examination' %}{% if selected_batch_id %}?batch_id={{ selected_batch_id }}{% endif %}"
+                   class="btn btn-sm btn-secondary">
+                    <i class="bi bi-lightning-charge-fill me-1"></i>Topic Activation
+                </a>
+                <a href="{% url 'trainer_exam_performance' %}" class="btn btn-sm btn-primary">
+                    <i class="bi bi-bar-chart-steps me-1"></i>Performance Dashboard
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter Controls -->
+    <div class="glass-card mb-4 p-3">
+        <form method="get" action="{% url 'trainer_exam_performance' %}" class="row g-2 align-items-end">
+            <input type="hidden" name="tab" value="{{ active_tab }}">
+            <div class="col-md-3">
+                <label class="form-label text-secondary small mb-1">Batch</label>
+                <select name="batch_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Assigned Batches</option>
+                    {% for b in all_batches %}
+                        <option value="{{ b.batch_id }}" {% if selected_batch_id == b.batch_id|stringformat:'s' %}selected{% endif %}>{{ b.batch_title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label text-secondary small mb-1">Subcourse</label>
+                <select name="subcourse_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Subcourses</option>
+                    {% for sc in filter_subcourses %}
+                        <option value="{{ sc.subcourse_id }}" {% if selected_subcourse_id == sc.subcourse_id|stringformat:'s' %}selected{% endif %}>{{ sc.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label text-secondary small mb-1">Activated Topic</label>
+                <select name="topic_id" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Activated Topics</option>
+                    {% for t in filter_topics %}
+                        <option value="{{ t.topic_id }}" {% if selected_topic_id == t.topic_id|stringformat:'s' %}selected{% endif %}>{{ t.subcourse.name }} — {{ t.title }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Apply</button>
+                <a href="{% url 'trainer_exam_performance' %}?tab={{ active_tab }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+            </div>
+        </form>
+    </div>
+
+    <!-- Dashboard Mode Tabs: Topic-Wise | Subcourse-Wise | Batch-Wise -->
+    <div class="d-flex gap-2 flex-wrap mb-4">
+        <a href="?tab=topic&batch_id={{ selected_batch_id }}&subcourse_id={{ selected_subcourse_id }}&topic_id={{ selected_topic_id }}"
+           class="btn btn-sm {% if active_tab == 'topic' %}btn-primary{% else %}btn-secondary{% endif %}">
+            <i class="bi bi-list-check me-1"></i>Topic-Wise Performance ({{ topic_dashboards|length }})
+        </a>
+        <a href="?tab=subcourse&batch_id={{ selected_batch_id }}&subcourse_id={{ selected_subcourse_id }}"
+           class="btn btn-sm {% if active_tab == 'subcourse' %}btn-primary{% else %}btn-secondary{% endif %}">
+            <i class="bi bi-layers-fill me-1"></i>Subcourse-Wise Rankings ({{ subcourse_dashboards|length }})
+        </a>
+        <a href="?tab=batch&batch_id={{ selected_batch_id }}"
+           class="btn btn-sm {% if active_tab == 'batch' %}btn-primary{% else %}btn-secondary{% endif %}">
+            <i class="bi bi-trophy-fill me-1"></i>Batch-Wise Performance ({{ batch_dashboards|length }})
+        </a>
+    </div>
+
+    <!-- ==========================================
+         4.1 TOPIC-WISE PERFORMANCE
+         ========================================== -->
+    {% if active_tab == 'topic' %}
+        {% if topic_dashboards %}
+            <div class="d-flex flex-column gap-4">
+                {% for td in topic_dashboards %}
+                    <div class="glass-card">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                            <div>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <span class="badge bg-info text-dark">{{ td.subcourse.name }}</span>
+                                    <h5 class="fw-bold text-white mb-0">{{ td.topic.title }}</h5>
+                                </div>
+                                <span class="text-secondary small">
+                                    Batch: <strong class="text-white">{{ td.batch.batch_title }}</strong> •
+                                    {{ td.completed_count }}/{{ td.enrolled_count }} submitted •
+                                    Class Avg: <strong class="text-info">{{ td.avg_percentage }}%</strong>
+                                </span>
+                            </div>
+                            {% if td.top_performers %}
+                                <div class="p-2 px-3 rounded border border-warning border-opacity-50 bg-warning bg-opacity-10 small">
+                                    <i class="bi bi-trophy-fill text-warning me-1"></i>
+                                    <strong class="text-warning">Top Performer:</strong>
+                                    {% for tp in td.top_performers %}
+                                        <span class="text-white fw-semibold">{{ tp.student.student_fullname }}</span>
+                                        <span class="text-warning">({{ tp.marks_obtained }}/{{ tp.total_questions }} • {{ tp.percentage }}%)</span>{% if not forloop.last %}, {% endif %}
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        {% if td.student_rows %}
+                            <div class="table-scroll table-scroll-sm">
+                                <table class="table table-dark table-hover align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:60px">Rank</th>
+                                            <th>Student</th>
+                                            <th>Status</th>
+                                            <th>Marks</th>
+                                            <th>Correct / Wrong</th>
+                                            <th>Percentage</th>
+                                            <th>Performance</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for r in td.student_rows %}
+                                            <tr>
+                                                <td>
+                                                    {% if r.is_completed and r.rank == 1 %}
+                                                        <span class="badge bg-warning text-dark fw-bold"><i class="bi bi-trophy-fill me-1"></i>#1</span>
+                                                    {% elif r.is_completed %}
+                                                        <span class="badge bg-secondary">#{{ r.rank }}</span>
+                                                    {% else %}
+                                                        <span class="text-secondary">—</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    <strong class="text-white d-block small">{{ r.student.student_fullname }}</strong>
+                                                    <span class="text-secondary" style="font-size:.74rem">@{{ r.student.student_username }}</span>
+                                                </td>
+                                                <td>
+                                                    {% if r.is_completed %}
+                                                        <span class="badge bg-success">Completed</span>
+                                                    {% else %}
+                                                        <span class="badge bg-warning text-dark">Pending</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td class="fw-semibold text-white">
+                                                    {% if r.is_completed %}{{ r.marks_obtained }} / {{ r.total_questions }}{% else %}—{% endif %}
+                                                </td>
+                                                <td class="small">
+                                                    {% if r.is_completed %}
+                                                        <span class="text-success">{{ r.correct_answers }} ✓</span> / <span class="text-danger">{{ r.incorrect_answers }} ✗</span>
+                                                    {% else %}—{% endif %}
+                                                </td>
+                                                <td style="min-width:130px">
+                                                    {% if r.is_completed %}
+                                                        <div class="d-flex align-items-center gap-2">
+                                                            <div class="progress flex-grow-1" style="height:6px;background:rgba(255,255,255,.1)">
+                                                                <div class="progress-bar {% if r.percentage >= 70 %}bg-success{% elif r.percentage >= 50 %}bg-primary{% else %}bg-danger{% endif %}" style="width:{{ r.percentage }}%"></div>
+                                                            </div>
+                                                            <span class="small text-white">{{ r.percentage }}%</span>
+                                                        </div>
+                                                    {% else %}
+                                                        <span class="text-secondary small">Not attempted</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td><span class="badge {{ r.tier_badge }}">{{ r.tier_label }}</span></td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <p class="text-secondary small mb-0">No students enrolled in this batch.</p>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="glass-card text-center py-5">
+                <p class="text-secondary mb-0">No activated topics found for the selected filters. Activate topics first to view topic-wise exam performance.</p>
+            </div>
+        {% endif %}
+
+    <!-- ==========================================
+         4.2 SUBCOURSE-WISE PERFORMANCE & RANKINGS
+         ========================================== -->
+    {% elif active_tab == 'subcourse' %}
+        {% if subcourse_dashboards %}
+            <div class="d-flex flex-column gap-4">
+                {% for scd in subcourse_dashboards %}
+                    <div class="glass-card">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                            <div>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    <h4 class="fw-bold text-white mb-0">{{ scd.subcourse.name }}</h4>
+                                    {% if scd.batch_subcourse.is_completed %}
+                                        <span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>Subcourse Completed</span>
+                                    {% else %}
+                                        <span class="badge bg-primary">In Progress</span>
+                                    {% endif %}
+                                </div>
+                                <span class="text-secondary small">
+                                    Batch: <strong class="text-white">{{ scd.batch.batch_title }}</strong> •
+                                    {{ scd.activated_topics_count }} activated topic(s) •
+                                    Subcourse Avg: <strong class="text-info">{{ scd.avg_percentage }}%</strong>
+                                </span>
+                            </div>
+                        </div>
+
+                        <!-- Best vs Low Performing Callouts -->
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-6">
+                                <div class="p-3 rounded border border-success border-opacity-50 bg-success bg-opacity-10 h-100">
+                                    <div class="small fw-bold text-success mb-1"><i class="bi bi-trophy-fill me-1"></i>Best-Performing Students</div>
+                                    {% if scd.best_performers %}
+                                        {% for bp in scd.best_performers %}
+                                            <span class="badge bg-success me-1 mb-1">#{{ bp.rank }} {{ bp.student.student_fullname }} ({{ bp.overall_percentage }}%)</span>
+                                        {% endfor %}
+                                    {% else %}
+                                        <span class="text-secondary small">No top scores recorded yet.</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="p-3 rounded border border-danger border-opacity-50 bg-danger bg-opacity-10 h-100">
+                                    <div class="small fw-bold text-danger mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i>Low-Performing / Needs Attention (&lt; 50%)</div>
+                                    {% if scd.low_performers %}
+                                        {% for lp in scd.low_performers %}
+                                            <span class="badge bg-danger bg-opacity-75 me-1 mb-1">{{ lp.student.student_fullname }} ({{ lp.overall_percentage }}%)</span>
+                                        {% endfor %}
+                                    {% else %}
+                                        <span class="text-success small">All students are performing at or above 50%!</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="table-scroll table-scroll-sm">
+                            <table class="table table-dark table-hover align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th style="width:65px">Rank</th>
+                                        <th>Student</th>
+                                        <th>Exams Completed</th>
+                                        <th>Total Marks</th>
+                                        <th>Overall %</th>
+                                        <th>Standing</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for r in scd.rankings %}
+                                        <tr>
+                                            <td>
+                                                {% if r.rank == 1 %}
+                                                    <span class="badge bg-warning text-dark fw-bold"><i class="bi bi-trophy-fill me-1"></i>#1</span>
+                                                {% elif r.rank == 2 %}
+                                                    <span class="badge bg-light text-dark fw-bold">#2</span>
+                                                {% elif r.rank == 3 %}
+                                                    <span class="badge fw-bold" style="background:#b45309;color:#fff">#3</span>
+                                                {% else %}
+                                                    <span class="badge bg-secondary">#{{ r.rank }}</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                <strong class="text-white d-block small">{{ r.student.student_fullname }}</strong>
+                                                <span class="text-secondary" style="font-size:.74rem">@{{ r.student.student_username }}</span>
+                                            </td>
+                                            <td class="small">{{ r.completed_topics }} / {{ r.total_activated_topics }}</td>
+                                            <td class="fw-semibold text-white">{{ r.marks_obtained }} / {{ r.total_possible }}</td>
+                                            <td style="min-width:140px">
+                                                <div class="d-flex align-items-center gap-2">
+                                                    <div class="progress flex-grow-1" style="height:6px;background:rgba(255,255,255,.1)">
+                                                        <div class="progress-bar {% if r.overall_percentage >= 70 %}bg-success{% elif r.overall_percentage >= 50 %}bg-primary{% else %}bg-danger{% endif %}" style="width:{{ r.overall_percentage }}%"></div>
+                                                    </div>
+                                                    <span class="small text-white fw-semibold">{{ r.overall_percentage }}%</span>
+                                                </div>
+                                            </td>
+                                            <td><span class="badge {{ r.tier_badge }}">{{ r.tier_label }}</span></td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="glass-card text-center py-5">
+                <p class="text-secondary mb-0">No subcourse examination data available yet.</p>
+            </div>
+        {% endif %}
+
+    <!-- ==========================================
+         4.3 BATCH-WISE PERFORMANCE & COMPARISONS
+         ========================================== -->
+    {% else %}
+        {% if batch_dashboards %}
+            <div class="d-flex flex-column gap-4">
+                {% for bd in batch_dashboards %}
+                    <div class="glass-card">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                            <div>
+                                <h4 class="fw-bold text-white mb-0">{{ bd.batch.batch_title }}</h4>
+                                <span class="text-secondary small">
+                                    {{ bd.enrolled_count }} student(s) • {{ bd.activated_topics_count }} activated topic(s) •
+                                    Batch Exam Avg: <strong class="text-info">{{ bd.avg_percentage }}%</strong>
+                                </span>
+                            </div>
+                            {% if bd.top_student %}
+                                <span class="badge bg-warning text-dark py-2 px-3">
+                                    <i class="bi bi-trophy-fill me-1"></i>Batch Topper: {{ bd.top_student.student.student_fullname }} ({{ bd.top_student.overall_percentage }}%)
+                                </span>
+                            {% endif %}
+                        </div>
+
+                        <!-- Subcourse-Wise & Topic-Wise Comparison Bars -->
+                        <div class="row g-3 mb-4">
+                            <div class="col-lg-6">
+                                <div class="p-3 rounded border border-secondary bg-dark bg-opacity-50 h-100">
+                                    <h6 class="fw-bold text-info mb-3"><i class="bi bi-layers me-1"></i>Subcourse-Wise Comparison</h6>
+                                    {% if bd.subcourse_comparison %}
+                                        <div class="d-flex flex-column gap-2 scroll-panel-sm" style="max-height:190px">
+                                            {% for sc in bd.subcourse_comparison %}
+                                                <div>
+                                                    <div class="d-flex justify-content-between small mb-1">
+                                                        <span class="text-white fw-semibold">
+                                                            {{ sc.subcourse.name }}
+                                                            {% if sc.is_completed %}<span class="badge bg-success ms-1" style="font-size:.62rem">Done</span>{% endif %}
+                                                        </span>
+                                                        <span class="text-info">{{ sc.avg_percentage }}% ({{ sc.topic_count }} topics)</span>
+                                                    </div>
+                                                    <div class="progress" style="height:7px;background:rgba(255,255,255,.1)">
+                                                        <div class="progress-bar bg-primary" style="width:{{ sc.avg_percentage }}%"></div>
+                                                    </div>
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <p class="text-secondary small mb-0">No activated subcourses yet.</p>
+                                    {% endif %}
+                                </div>
+                            </div>
+                            <div class="col-lg-6">
+                                <div class="p-3 rounded border border-secondary bg-dark bg-opacity-50 h-100">
+                                    <h6 class="fw-bold text-warning mb-3"><i class="bi bi-bar-chart-line me-1"></i>Topic-Wise Comparison</h6>
+                                    {% if bd.topic_comparison %}
+                                        <div class="d-flex flex-column gap-2 scroll-panel-sm" style="max-height:190px">
+                                            {% for tc in bd.topic_comparison %}
+                                                <div>
+                                                    <div class="d-flex justify-content-between small mb-1">
+                                                        <span class="text-white text-truncate me-2">{{ tc.subcourse.name }}: {{ tc.topic.title }}</span>
+                                                        <span class="text-warning text-nowrap">{{ tc.avg_percentage }}% ({{ tc.submissions_count }}/{{ tc.enrolled_count }})</span>
+                                                    </div>
+                                                    <div class="progress" style="height:7px;background:rgba(255,255,255,.1)">
+                                                        <div class="progress-bar bg-warning" style="width:{{ tc.avg_percentage }}%"></div>
+                                                    </div>
+                                                </div>
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <p class="text-secondary small mb-0">No activated topics yet.</p>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Batch-Level Student Ranking -->
+                        <h6 class="fw-bold text-white mb-2"><i class="bi bi-award-fill text-warning me-1"></i>Batch-Level Examination Ranking</h6>
+                        {% if bd.rankings %}
+                            <div class="table-scroll table-scroll-sm">
+                                <table class="table table-dark table-hover align-middle mb-0">
+                                    <thead>
+                                        <tr>
+                                            <th style="width:65px">Rank</th>
+                                            <th>Student</th>
+                                            <th>Topics Attempted</th>
+                                            <th>Total Score</th>
+                                            <th>Overall %</th>
+                                            <th>Tier</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for r in bd.rankings %}
+                                            <tr>
+                                                <td>
+                                                    {% if r.rank == 1 %}
+                                                        <span class="badge bg-warning text-dark fw-bold"><i class="bi bi-trophy-fill me-1"></i>#1</span>
+                                                    {% elif r.rank == 2 %}
+                                                        <span class="badge bg-light text-dark fw-bold">#2</span>
+                                                    {% elif r.rank == 3 %}
+                                                        <span class="badge fw-bold" style="background:#b45309;color:#fff">#3</span>
+                                                    {% else %}
+                                                        <span class="badge bg-secondary">#{{ r.rank }}</span>
+                                                    {% endif %}
+                                                </td>
+                                                <td>
+                                                    <strong class="text-white d-block small">{{ r.student.student_fullname }}</strong>
+                                                    <span class="text-secondary" style="font-size:.74rem">@{{ r.student.student_username }}</span>
+                                                </td>
+                                                <td class="small">{{ r.completed_topics }} / {{ r.total_activated_topics }}</td>
+                                                <td class="fw-semibold text-white">{{ r.marks_obtained }} / {{ r.total_possible }}</td>
+                                                <td style="min-width:140px">
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <div class="progress flex-grow-1" style="height:6px;background:rgba(255,255,255,.1)">
+                                                            <div class="progress-bar {% if r.overall_percentage >= 70 %}bg-success{% elif r.overall_percentage >= 50 %}bg-primary{% else %}bg-danger{% endif %}" style="width:{{ r.overall_percentage }}%"></div>
+                                                        </div>
+                                                        <span class="small text-white fw-semibold">{{ r.overall_percentage }}%</span>
+                                                    </div>
+                                                </td>
+                                                <td><span class="badge {{ r.tier_badge }}">{{ r.tier_label }}</span></td>
+                                            </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}
+                            <p class="text-secondary small mb-0">No students enrolled in this batch.</p>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="glass-card text-center py-5">
+                <p class="text-secondary mb-0">No batches assigned to display batch-wise performance.</p>
+            </div>
+        {% endif %}
+    {% endif %}
+</main>
+{% endblock %}

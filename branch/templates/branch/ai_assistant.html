@@ -1,0 +1,12 @@
+{% extends "branch/base_branch.html" %}
+{% load static %}
+
+{% block title %}{{ branch.branch_name }} — AI Assistance{% endblock %}
+
+{% block main %}
+    {% include "admin_meet/partials/ai_chat_workspace.html" %}
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{% static 'js/ai_assistant.js' %}?v=20261207"></script>
+{% endblock %}

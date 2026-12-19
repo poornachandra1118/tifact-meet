@@ -1,0 +1,395 @@
+{% extends 'branch/base_branch.html' %}
+{% load static %}
+
+{% block title %}Attendance | {{ branch.branch_name }}{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+        <div>
+            <h1 class="h2 fw-bold text-gradient mb-1"><i class="bi bi-clipboard-check-fill me-2"></i>{{ branch.branch_name }} — Attendance Analytics</h1>
+            <p class="text-secondary mb-0">Filter by batch and session to inspect attendance strictly for <strong>{{ branch.branch_name }}</strong>.</p>
+        </div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button type="button" class="btn btn-sm btn-outline-info" data-bs-toggle="collapse" data-bs-target="#branchAttendanceGuide" aria-expanded="true" aria-controls="branchAttendanceGuide">
+                <i class="bi bi-question-circle-fill me-1"></i>How Attendance Is Divided
+            </button>
+            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 py-2 px-3">
+                <i class="bi bi-diagram-3-fill me-1"></i>{{ branch.branch_name }} ({{ branch.branch_code }})
+            </span>
+        </div>
+    </div>
+
+    <!-- Attendance Calculation Help Guide -->
+    <div class="collapse show mb-4" id="branchAttendanceGuide">
+        <div class="glass-card p-3" style="border-left:4px solid #38bdf8 !important">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                <h6 class="fw-bold text-white mb-0"><i class="bi bi-info-circle-fill text-info me-2"></i>How Attendance Is Calculated &amp; Divided</h6>
+                <span class="text-secondary small">Attendance % = (Total Attended Mins &divide; Total Session Mins) &times; 100 (capped at 100%)</span>
+            </div>
+            <div class="row g-2 small">
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-2 rounded bg-dark bg-opacity-50 border border-success border-opacity-25 h-100">
+                        <span class="badge bg-success mb-1">Present</span>
+                        <span class="text-secondary d-block">Joined within <strong class="text-white">15 mins</strong> of class start &amp; attended <strong class="text-white">&ge; 50%</strong> of session duration.</span>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-2 rounded bg-dark bg-opacity-50 border border-warning border-opacity-25 h-100">
+                        <span class="badge bg-warning text-dark mb-1">Late</span>
+                        <span class="text-secondary d-block">Joined more than <strong class="text-white">15 mins</strong> after class start (actual attended % is still recorded).</span>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-2 rounded bg-dark bg-opacity-50 border border-info border-opacity-25 h-100">
+                        <span class="badge bg-info text-dark mb-1">Partial</span>
+                        <span class="text-secondary d-block">Joined within <strong class="text-white">15 mins</strong> of start, but left early and attended <strong class="text-white">&lt; 50%</strong> of the session.</span>
+                    </div>
+                </div>
+                <div class="col-sm-6 col-xl-3">
+                    <div class="p-2 rounded bg-dark bg-opacity-50 border border-danger border-opacity-25 h-100">
+                        <span class="badge bg-danger mb-1">Absent</span>
+                        <span class="text-secondary d-block">Never joined the live class (<strong class="text-white">0 mins / 0%</strong>). Present, Late &amp; Partial count as attended.</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Batch & Session Filter Card (Branch-Scoped, Searchable Dropdowns) -->
+    <div class="glass-card mb-4" style="position:relative;z-index:20;overflow:visible;">
+        <form method="get" action="{% url 'branch_attendance' %}" id="branchAttendanceFilterForm" class="row g-3 align-items-end">
+            <input type="hidden" name="batch_id" id="branchAttBatchInput" value="{{ selected_batch_id }}">
+            <input type="hidden" name="class_id" id="branchAttSessionInput" value="{{ selected_class_id }}">
+            <div class="col-md-5">
+                <label class="form-label text-secondary small"><i class="bi bi-collection-fill text-primary me-1"></i>Select Batch ({{ branch.branch_name }})</label>
+                <div class="dropdown w-100" data-searchable-dropdown="batch">
+                    <button type="button" class="btn btn-sm bg-dark text-white border border-secondary w-100 d-flex justify-content-between align-items-center text-start" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false">
+                        <span class="text-truncate">{% if selected_batch %}{{ selected_batch.batch_title }} ({{ selected_batch.trainer__trainer_full_name }}){% else %}All Branch Batches ({{ batches|length }}){% endif %}</span>
+                        <i class="bi bi-chevron-down small ms-2 flex-shrink-0"></i>
+                    </button>
+                    <div class="dropdown-menu dropdown-menu-dark w-100 p-2 border border-secondary shadow-lg" style="background:#0f172a;z-index:25;">
+                        <div class="input-group input-group-sm mb-2">
+                            <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control bg-dark text-white border-secondary sdd-search" placeholder="Search batch or trainer...">
+                        </div>
+                        <div class="sdd-list" style="max-height:240px;overflow-y:auto;">
+                            <button type="button" class="dropdown-item small rounded py-1 px-2 sdd-opt {% if not selected_batch_id %}active{% endif %}" data-value="" data-search="all branch batches">
+                                All Branch Batches ({{ batches|length }})
+                            </button>
+                            {% for b in batches %}
+                            <button type="button" class="dropdown-item small rounded py-1 px-2 text-wrap sdd-opt {% if selected_batch_id == b.batch_id|stringformat:'s' %}active{% endif %}" data-value="{{ b.batch_id }}" data-search="{{ b.batch_title|lower }} {{ b.trainer__trainer_full_name|lower }}">
+                                <strong class="d-block">{{ b.batch_title }}</strong>
+                                <span class="text-secondary" style="font-size:.72rem">{{ b.trainer__trainer_full_name }}</span>
+                            </button>
+                            {% endfor %}
+                        </div>
+                        <div class="text-secondary small text-center py-2 d-none sdd-empty">No matching batches found.</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-5">
+                <label class="form-label text-secondary small"><i class="bi bi-camera-video-fill text-info me-1"></i>Select Session</label>
+                <div class="dropdown w-100" data-searchable-dropdown="session">
+                    <button type="button" class="btn btn-sm bg-dark text-white border border-secondary w-100 d-flex justify-content-between align-items-center text-start" {% if not selected_batch_id %}disabled{% else %}data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false"{% endif %}>
+                        <span class="text-truncate">{% if not selected_batch_id %}-- Select a Batch First --{% elif selected_session %}{{ selected_session.scheduled_date|date:"M d, Y" }} — {{ selected_session.session_title }} ({{ selected_session.status|title }}){% elif batch_sessions %}All Sessions in Batch ({{ batch_sessions|length }}){% else %}No sessions in this batch yet{% endif %}</span>
+                        <i class="bi bi-chevron-down small ms-2 flex-shrink-0"></i>
+                    </button>
+                    {% if selected_batch_id %}
+                    <div class="dropdown-menu dropdown-menu-dark w-100 p-2 border border-secondary shadow-lg" style="background:#0f172a;z-index:25;">
+                        <div class="input-group input-group-sm mb-2">
+                            <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                            <input type="text" class="form-control bg-dark text-white border-secondary sdd-search" placeholder="Search session title, date, or status...">
+                        </div>
+                        <div class="sdd-list" style="max-height:240px;overflow-y:auto;">
+                            {% if batch_sessions %}
+                            <button type="button" class="dropdown-item small rounded py-1 px-2 sdd-opt {% if not selected_class_id %}active{% endif %}" data-value="" data-search="all sessions in batch">
+                                All Sessions in Batch ({{ batch_sessions|length }})
+                            </button>
+                            {% for s in batch_sessions %}
+                            <button type="button" class="dropdown-item small rounded py-1 px-2 text-wrap sdd-opt {% if selected_class_id == s.class_id|stringformat:'s' %}active{% endif %}" data-value="{{ s.class_id }}" data-search="{{ s.scheduled_date|date:'M d, Y'|lower }} {{ s.scheduled_date|date:'Y-m-d' }} {{ s.session_title|lower }} {{ s.status|lower }}">
+                                <strong class="d-block">{{ s.session_title }}</strong>
+                                <span class="text-info" style="font-size:.72rem">{{ s.scheduled_date|date:"M d, Y" }} &bull; {{ s.status|title }}</span>
+                            </button>
+                            {% endfor %}
+                            {% else %}
+                            <div class="text-secondary small text-center py-2">No sessions in this batch yet.</div>
+                            {% endif %}
+                        </div>
+                        <div class="text-secondary small text-center py-2 d-none sdd-empty">No matching sessions found.</div>
+                    </div>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Load</button>
+                {% if selected_batch_id or selected_class_id %}
+                <a href="{% url 'branch_attendance' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    {% if selected_batch %}
+    <div class="alert alert-info py-2 px-3 small d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <span>
+            <i class="bi bi-funnel-fill me-2"></i>
+            Filtered by Batch: <strong>{{ selected_batch.batch_title }}</strong>
+            {% if selected_session %}
+            &bull; Session: <strong>{{ selected_session.session_title }}</strong> ({{ selected_session.scheduled_date|date:"M d, Y" }})
+            {% else %}
+            &bull; Showing <strong>all {{ batch_sessions|length }} session(s)</strong>
+            {% endif %}
+        </span>
+        <a href="{% url 'branch_batch_detail' selected_batch.batch_id %}" class="btn btn-sm btn-info text-dark fw-semibold py-1 px-3"><i class="bi bi-eye-fill me-1"></i>View Batch</a>
+    </div>
+    {% endif %}
+
+    <!-- Stats Row -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Avg Attendance</span>
+                <span class="fs-3 fw-bold text-success">{{ stats.avg_pct }}%</span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block mb-1">Highest / Lowest</span>
+                <div class="d-flex justify-content-between align-items-start gap-2">
+                    <div style="min-width:0">
+                        <span class="fs-5 fw-bold text-info d-block lh-1">{{ stats.high_pct }}%</span>
+                        {% if stats.high_student_name %}
+                        <small class="d-block text-truncate mt-1" style="font-size:.72rem" title="Highest: {{ stats.high_student_name }}">
+                            {% if stats.high_student_id %}
+                            <a href="{% url 'branch_student_detail' stats.high_student_id %}" class="text-white text-decoration-none"><i class="bi bi-arrow-up-circle-fill text-info me-1"></i>{{ stats.high_student_name }}</a>
+                            {% else %}
+                            <span class="text-white"><i class="bi bi-arrow-up-circle-fill text-info me-1"></i>{{ stats.high_student_name }}</span>
+                            {% endif %}
+                        </small>
+                        {% endif %}
+                    </div>
+                    <div class="text-end" style="min-width:0">
+                        <span class="fs-5 fw-bold text-danger d-block lh-1">{{ stats.low_pct }}%</span>
+                        {% if stats.low_student_name %}
+                        <small class="d-block text-truncate mt-1" style="font-size:.72rem" title="Lowest: {{ stats.low_student_name }}">
+                            {% if stats.low_student_id %}
+                            <a href="{% url 'branch_student_detail' stats.low_student_id %}" class="text-white text-decoration-none"><i class="bi bi-arrow-down-circle-fill text-danger me-1"></i>{{ stats.low_student_name }}</a>
+                            {% else %}
+                            <span class="text-white"><i class="bi bi-arrow-down-circle-fill text-danger me-1"></i>{{ stats.low_student_name }}</span>
+                            {% endif %}
+                        </small>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Present / Late / Partial</span>
+                <span class="fs-4 fw-bold text-white">{{ stats.present }} / {{ stats.late }} / {{ stats.partial }}</span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Absent Records</span>
+                <span class="fs-3 fw-bold text-danger">{{ stats.absent }}</span>
+            </div>
+        </div>
+    </div>
+
+    {% if selected_session %}
+    <!-- Selected Session Attendance Register -->
+    <div class="glass-card mb-4">
+        <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+            <div>
+                <h5 class="fw-bold mb-0"><i class="bi bi-camera-video-fill text-warning me-2"></i>Session Attendance — {{ selected_session.session_title }}</h5>
+                <span class="text-secondary small">
+                    {{ selected_session.scheduled_date|date:"M d, Y" }} &bull;
+                    {{ selected_session.starting_time|time:"H:i" }} – {{ selected_session.ending_time|time:"H:i" }} &bull;
+                    Status: <strong class="text-white">{{ selected_session.status|title }}</strong>
+                </span>
+            </div>
+            <span class="badge bg-secondary">{{ session_att_records|length }} record(s)</span>
+        </div>
+        {% if session_att_records %}
+        <div class="table-scroll">
+            <table class="table table-dark table-hover table-sm align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th>Student</th>
+                        <th>Status</th>
+                        <th>Attended Mins</th>
+                        <th>Attendance %</th>
+                        <th>Join / Leave</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rec in session_att_records %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'branch_student_detail' rec.student_id %}" class="text-white fw-semibold text-decoration-none">{{ rec.student__student_fullname }}</a>
+                            <span class="text-secondary d-block">@{{ rec.student__student_username }}</span>
+                        </td>
+                        <td>
+                            {% if rec.attendance_status == 'present' %}<span class="badge bg-success">Present</span>
+                            {% elif rec.attendance_status == 'late' %}<span class="badge bg-warning text-dark">Late</span>
+                            {% elif rec.attendance_status == 'partial' %}<span class="badge bg-info text-dark">Partial</span>
+                            {% else %}<span class="badge bg-danger">Absent</span>{% endif %}
+                        </td>
+                        <td>{{ rec.total_attended_minutes|default:0 }} min</td>
+                        <td class="fw-semibold text-info">{{ rec.attendance_percentage }}%</td>
+                        <td class="text-secondary">
+                            {% if rec.join_date_time %}{{ rec.join_date_time|date:"H:i" }}{% else %}&mdash;{% endif %}
+                            /
+                            {% if rec.leave_date_time %}{{ rec.leave_date_time|date:"H:i" }}{% else %}&mdash;{% endif %}
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-secondary small mb-0">No attendance records recorded for this session yet.</p>
+        {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-collection-fill text-primary me-2"></i>Batch-Wise Attendance</h5>
+                {% if batch_att_summary %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead>
+                            <tr>
+                                <th>Batch</th>
+                                <th>Trainer</th>
+                                <th>Sessions</th>
+                                <th>Avg %</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in batch_att_summary %}
+                            <tr>
+                                <td><a href="{% url 'branch_attendance' %}?batch_id={{ row.live_class__batch_id }}" class="text-white fw-semibold text-decoration-none">{{ row.live_class__batch__batch_title }}</a></td>
+                                <td class="text-secondary">{{ row.live_class__batch__trainer__trainer_full_name }}</td>
+                                <td>{{ row.sessions }}</td>
+                                <td class="text-success fw-semibold">{{ row.avg_pct|floatformat:1 }}%</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No batch attendance records yet.</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="glass-card h-100" id="branch-student-attendance">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <div>
+                        <h5 class="fw-bold mb-0"><i class="bi bi-mortarboard-fill text-success me-2"></i>Student-Wise Attendance</h5>
+                        {% if att_from or att_to %}
+                        <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 mt-1" style="font-size:.7rem">
+                            <i class="bi bi-calendar-range me-1"></i>{{ att_from|default:"Start" }} &rarr; {{ att_to|default:"Today" }}
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+                <form method="get" action="{% url 'branch_attendance' %}#branch-student-attendance" class="d-flex align-items-center gap-1 flex-wrap mb-3">
+                    {% if selected_batch_id %}<input type="hidden" name="batch_id" value="{{ selected_batch_id }}">{% endif %}
+                    {% if selected_class_id %}<input type="hidden" name="class_id" value="{{ selected_class_id }}">{% endif %}
+                    <input type="date" name="att_from" value="{{ att_from }}" class="form-control form-control-sm bg-dark text-white border-secondary" style="width:auto" title="From Date">
+                    <span class="text-secondary small">to</span>
+                    <input type="date" name="att_to" value="{{ att_to }}" class="form-control form-control-sm bg-dark text-white border-secondary" style="width:auto" title="To Date">
+                    <button type="submit" class="btn btn-sm btn-primary py-1 px-2">Filter</button>
+                    {% if att_from or att_to %}
+                    <a href="{% url 'branch_attendance' %}{% if selected_batch_id %}?batch_id={{ selected_batch_id }}{% if selected_class_id %}&class_id={{ selected_class_id }}{% endif %}{% endif %}#branch-student-attendance" class="btn btn-sm btn-outline-secondary py-1 px-2">Reset</a>
+                    {% endif %}
+                </form>
+                {% if student_att_summary %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th>Attended</th>
+                                <th>Total Mins</th>
+                                <th>Avg %</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in student_att_summary %}
+                            <tr>
+                                <td><a href="{% url 'branch_student_detail' row.student_id %}" class="text-white fw-semibold text-decoration-none">{{ row.student__student_fullname }}</a> <span class="text-secondary">@{{ row.student__student_username }}</span></td>
+                                <td>{{ row.attended }} / {{ row.total_classes }}</td>
+                                <td>{{ row.total_mins|default:0 }}m</td>
+                                <td class="text-info fw-semibold">{{ row.avg_pct|floatformat:1 }}%</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No student attendance records yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    const form = document.getElementById('branchAttendanceFilterForm');
+    const batchInput = document.getElementById('branchAttBatchInput');
+    const sessionInput = document.getElementById('branchAttSessionInput');
+
+    document.querySelectorAll('[data-searchable-dropdown]').forEach(function (dd) {
+        const kind = dd.dataset.searchableDropdown;
+        const searchInp = dd.querySelector('.sdd-search');
+        const opts = dd.querySelectorAll('.sdd-opt');
+        const emptyMsg = dd.querySelector('.sdd-empty');
+
+        dd.addEventListener('shown.bs.dropdown', function () {
+            if (searchInp) {
+                searchInp.value = '';
+                opts.forEach(function (o) { o.style.display = ''; });
+                if (emptyMsg) emptyMsg.classList.add('d-none');
+                searchInp.focus();
+            }
+        });
+
+        if (searchInp) {
+            searchInp.addEventListener('input', function () {
+                const q = (this.value || '').trim().toLowerCase();
+                let visible = 0;
+                opts.forEach(function (o) {
+                    const ok = !q || (o.dataset.search || '').includes(q);
+                    o.style.display = ok ? '' : 'none';
+                    if (ok) visible++;
+                });
+                if (emptyMsg) emptyMsg.classList.toggle('d-none', visible > 0);
+            });
+        }
+
+        opts.forEach(function (o) {
+            o.addEventListener('click', function () {
+                const val = this.dataset.value || '';
+                if (kind === 'batch') {
+                    if (batchInput) batchInput.value = val;
+                    if (sessionInput) sessionInput.value = '';
+                } else if (kind === 'session') {
+                    if (sessionInput) sessionInput.value = val;
+                }
+                if (form) form.submit();
+            });
+        });
+    });
+})();
+</script>
+{% endblock %}

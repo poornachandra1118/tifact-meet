@@ -1,0 +1,443 @@
+{% extends 'trainer/Base.html' %}
+{% load static %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <div class="d-flex align-items-center gap-3">
+                {% if institute_brand.logo_url %}
+                    <img src="{{ institute_brand.logo_url }}" alt="{{ institute_brand.name }} Logo" class="institute-logo-lg">
+                {% endif %}
+                <div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                        <h1 class="h2 fw-bold text-gradient mb-0">{% if institute_brand.name %}{{ institute_brand.name }} — {% endif %}Trainer Dashboard</h1>
+                        {% if branch_info %}
+                            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25">
+                                <i class="bi bi-diagram-3-fill me-1"></i>{{ branch_info.branch_name }}{% if branch_info.branch_code %} ({{ branch_info.branch_code }}){% endif %}
+                            </span>
+                        {% endif %}
+                    </div>
+                    <p class="text-secondary mb-0">Welcome back, <span id="welcome-name" class="text-white fw-semibold">{{ trainer.trainer_full_name }}</span>. Conduct live classes within your allocated batch time windows.</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 text-md-end mt-2 mt-md-0">
+            <div class="d-inline-flex align-items-center gap-2 glass-card py-2 px-3">
+                <i class="bi bi-clock-fill text-primary"></i>
+                <span class="small text-secondary">System Time:</span>
+                <strong id="live-system-clock" class="text-white small">{{ now_local|date:"h:i:s A" }}</strong>
+            </div>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    {% if branch_info %}
+    <!-- Assigned Branch & Branch Manager Card -->
+    <div class="glass-card mb-4 p-3" style="border-left:4px solid #38bdf8 !important">
+        <div class="row g-3 align-items-center small">
+            <div class="col-md-6">
+                <div class="d-flex align-items-start gap-3">
+                    <div class="fs-3 text-info lh-1 mt-1"><i class="bi bi-building-fill"></i></div>
+                    <div>
+                        <span class="text-secondary text-uppercase fw-semibold d-block" style="font-size:.7rem">Assigned Branch</span>
+                        <strong class="text-white fs-6">{{ branch_info.branch_name }}</strong>
+                        {% if branch_info.branch_code %}
+                            <span class="badge bg-dark border border-secondary text-info ms-1">{{ branch_info.branch_code }}</span>
+                        {% endif %}
+                        <div class="text-secondary mt-1">
+                            {% if branch_info.city %}<span class="me-2"><i class="bi bi-geo-alt-fill text-info me-1"></i>{{ branch_info.city }}{% if branch_info.address %} — {{ branch_info.address }}{% endif %}</span>{% elif branch_info.address %}<span class="me-2"><i class="bi bi-geo-alt-fill text-info me-1"></i>{{ branch_info.address }}</span>{% endif %}
+                            {% if branch_info.phone %}<span class="me-2 text-nowrap"><i class="bi bi-telephone-fill text-success me-1"></i>{{ branch_info.phone }}</span>{% endif %}
+                            {% if branch_info.email %}<span class="text-nowrap"><i class="bi bi-envelope-fill text-primary me-1"></i>{{ branch_info.email }}</span>{% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6 border-md-start border-secondary border-opacity-25">
+                <div class="d-flex align-items-start gap-3">
+                    <div class="fs-3 text-warning lh-1 mt-1"><i class="bi bi-person-badge-fill"></i></div>
+                    <div>
+                        <span class="text-secondary text-uppercase fw-semibold d-block" style="font-size:.7rem">Branch Manager</span>
+                        {% if branch_info.manager_name %}
+                            <strong class="text-white fs-6">{{ branch_info.manager_name }}</strong>
+                            <div class="text-secondary mt-1">
+                                {% if branch_info.manager_email %}<span class="me-3 text-nowrap"><i class="bi bi-envelope-fill text-info me-1"></i>{{ branch_info.manager_email }}</span>{% endif %}
+                                {% if branch_info.manager_mobile %}<span class="text-nowrap"><i class="bi bi-phone-fill text-success me-1"></i>{{ branch_info.manager_mobile }}</span>{% endif %}
+                            </div>
+                        {% else %}
+                            <span class="text-secondary">Not assigned yet</span>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Stats (5 KPI Cards) -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-4 col-xl">
+            <div class="glass-card h-100 p-3 d-flex align-items-center justify-content-between gap-2">
+                <div>
+                    <span class="text-secondary small d-block">Available Batches</span>
+                    <span class="fs-2 fw-bold text-primary">{{ available_batches_count }}</span>
+                    <small class="text-secondary d-block" style="font-size:.72rem">{{ total_batches }} total allocated</small>
+                </div>
+                <div class="fs-2 text-primary"><i class="bi bi-journal-bookmark-fill"></i></div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl">
+            <div class="glass-card h-100 p-3 d-flex align-items-center justify-content-between gap-2">
+                <div>
+                    <span class="text-secondary small d-block">Completed Batches</span>
+                    <span class="fs-2 fw-bold text-info">{{ completed_batches_count }}</span>
+                    <small class="text-secondary d-block" style="font-size:.72rem">Finished batches</small>
+                </div>
+                <div class="fs-2 text-info"><i class="bi bi-check2-circle"></i></div>
+            </div>
+        </div>
+        <div class="col-6 col-md-4 col-xl">
+            <div class="glass-card h-100 p-3 d-flex align-items-center justify-content-between gap-2">
+                <div>
+                    <span class="text-secondary small d-block">Ongoing Students</span>
+                    <span class="fs-2 fw-bold text-success">{{ ongoing_students_total }}</span>
+                    <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25 d-block mt-1" style="font-size:.68rem;width:fit-content">
+                        <i class="bi bi-person-check-fill me-1"></i>{{ ongoing_students_unique }} Unique
+                    </span>
+                </div>
+                <div class="fs-2 text-success"><i class="bi bi-people-fill"></i></div>
+            </div>
+        </div>
+        <div class="col-6 col-md-6 col-xl">
+            <div class="glass-card h-100 p-3 d-flex align-items-center justify-content-between gap-2">
+                <div>
+                    <span class="text-secondary small d-block">Completed Students</span>
+                    <span class="fs-2 fw-bold text-white">{{ completed_students_count }}</span>
+                    <small class="text-secondary d-block" style="font-size:.72rem">Completed course</small>
+                </div>
+                <div class="fs-2 text-secondary"><i class="bi bi-mortarboard-fill text-light"></i></div>
+            </div>
+        </div>
+        <div class="col-12 col-md-6 col-xl">
+            <div class="glass-card h-100 p-3 d-flex align-items-center justify-content-between gap-2">
+                <div>
+                    <span class="text-secondary small d-block">Avg. Class Duration</span>
+                    <span class="fs-2 fw-bold text-warning">{{ avg_duration_min }}m</span>
+                    <small class="text-secondary d-block" style="font-size:.72rem">Per completed session</small>
+                </div>
+                <div class="fs-2 text-warning"><i class="bi bi-clock-history"></i></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Ongoing Live Sessions & Today's Next Batch Queue -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-7">
+            <div class="glass-card h-100 border-success bg-opacity-25" style="border-left:4px solid var(--success) !important">
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <h5 class="fw-bold mb-1"><span class="pulsing-dot me-2"></span>Ongoing Live Sessions</h5>
+                        <p class="text-secondary small mb-0">Sessions automatically end and clear once their allocated end time completes.</p>
+                    </div>
+                </div>
+                <hr class="border-secondary my-3">
+                {% if active_sessions %}
+                    <div class="d-flex flex-column gap-3 scroll-panel-sm">
+                        {% for item in active_sessions %}
+                            <div class="d-flex align-items-center justify-content-between bg-dark bg-opacity-50 p-3 rounded border border-success border-opacity-25 flex-wrap gap-2"
+                                 data-session-end="{{ item.end_dt_iso }}">
+                                <div>
+                                    <strong class="text-white d-block">{{ item.session.session_title }}</strong>
+                                    <span class="text-secondary small d-block">Batch: {{ item.session.batch.batch_title }}</span>
+                                    <span class="text-info small">
+                                        Ends at <strong>{{ item.end_time_str }}</strong>
+                                        • <span class="session-countdown" data-target-iso="{{ item.end_dt_iso }}"></span>
+                                    </span>
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <a href="{% url 'trainer_meet_room' item.session.meeting_id %}" class="btn btn-sm btn-primary">
+                                        <i class="bi bi-box-arrow-in-right me-1"></i>Enter Room
+                                    </a>
+                                    <form method="post" action="{% url 'trainer_end_session' item.session.class_id %}" onsubmit="return confirm('End this live session for all participants?');">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-danger">End Class</button>
+                                    </form>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    {% if ready_now_batches %}
+                        <p class="text-success small mb-2"><i class="bi bi-check-circle-fill me-1"></i>A batch is inside its allocated time slot right now:</p>
+                        <div class="d-flex flex-column gap-2">
+                            {% for item in ready_now_batches %}
+                                <div class="d-flex align-items-center justify-content-between bg-dark bg-opacity-50 p-3 rounded border border-primary border-opacity-50 flex-wrap gap-2">
+                                    <div>
+                                        <strong class="text-white d-block">{{ item.batch.batch_title }}</strong>
+                                        <span class="text-info small">{{ item.slot.start_time_str }} – {{ item.slot.end_time_str }} • {{ item.slot.enrolled_count }} student(s)</span>
+                                    </div>
+                                    <form method="post" action="{% url 'trainer_start_session' item.batch.batch_id %}">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="session_title" value="Live Class: {{ item.batch.batch_title }}">
+                                        <button type="submit" class="btn btn-sm btn-primary">
+                                            <i class="bi bi-camera-video-fill me-1"></i>Go Live Now
+                                        </button>
+                                    </form>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="text-secondary small mb-0">No live sessions are active right now. You can launch a batch once students are allocated and your local system time matches the batch's start–end time window.</p>
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Next Batch of the Day -->
+        <div class="col-lg-5">
+            <div class="glass-card h-100" style="border-left:4px solid var(--accent-blue) !important">
+                <h5 class="fw-bold mb-1"><i class="bi bi-calendar-event-fill text-primary me-2"></i>Next Batch Today</h5>
+                <p class="text-secondary small mb-0">Automatically unlocks when local system time matches the batch start time.</p>
+                <hr class="border-secondary my-3">
+                {% if next_batch_today %}
+                    <div class="bg-dark bg-opacity-50 p-3 rounded border border-secondary border-opacity-25"
+                         data-next-start="{{ next_batch_today.slot.start_dt_iso }}">
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <strong class="text-white">{{ next_batch_today.batch.batch_title }}</strong>
+                            <span class="badge bg-info text-dark">{{ next_batch_today.slot.start_time_str }} – {{ next_batch_today.slot.end_time_str }}</span>
+                        </div>
+                        <div class="text-secondary small mb-2">
+                            <i class="bi bi-people-fill me-1"></i>{{ next_batch_today.slot.enrolled_count }} Student(s) Enrolled
+                        </div>
+                        <div class="text-warning small mb-3">
+                            <i class="bi bi-lock-fill me-1"></i>
+                            {% if not next_batch_today.slot.has_students %}
+                                {{ next_batch_today.slot.lock_reason }}
+                            {% else %}
+                                Starts in <strong class="next-batch-countdown" data-target-iso="{{ next_batch_today.slot.start_dt_iso }}">...</strong>
+                            {% endif %}
+                        </div>
+                        <button type="button" class="btn btn-sm btn-secondary w-100" disabled>
+                            <i class="bi bi-lock-fill me-1"></i>Go Live (Locked until {{ next_batch_today.slot.start_time_str }})
+                        </button>
+                    </div>
+                    {% if upcoming_today_batches|length > 1 %}
+                        <div class="mt-3">
+                            <span class="text-secondary small text-uppercase d-block mb-1">Later Today</span>
+                            {% for later in upcoming_today_batches|slice:"1:" %}
+                                <div class="d-flex justify-content-between small text-secondary py-1 border-top border-secondary border-opacity-25">
+                                    <span class="text-white">{{ later.batch.batch_title }}</span>
+                                    <span>{{ later.slot.start_time_str }} – {{ later.slot.end_time_str }}</span>
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                {% else %}
+                    <p class="text-secondary small mb-0">No more upcoming batches remaining for today.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Scheduled Sessions -->
+    {% if scheduled_sessions %}
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="glass-card" style="border-left:4px solid var(--accent-purple) !important">
+                <h5 class="fw-bold mb-1"><i class="bi bi-calendar2-week-fill text-primary me-2"></i>Scheduled Sessions</h5>
+                <p class="text-secondary small mb-0">Start button unlocks only when students are allocated and the local system time matches the session slot.</p>
+                <hr class="border-secondary my-3">
+                <div class="row g-3 scroll-panel-sm">
+                    {% for item in scheduled_sessions %}
+                        <div class="col-md-6">
+                            <div class="d-flex align-items-center justify-content-between bg-dark bg-opacity-50 p-3 rounded border border-secondary border-opacity-25 flex-wrap gap-2">
+                                <div>
+                                    <strong class="text-white d-block">{{ item.session.session_title }}</strong>
+                                    <span class="text-secondary small d-block">Batch: {{ item.session.batch.batch_title }} ({{ item.enrolled_count }} enrolled)</span>
+                                    <span class="text-info small">{{ item.session.scheduled_date|date:"M d, Y" }} • {{ item.session.starting_time|time:"h:i A" }} - {{ item.session.ending_time|time:"h:i A" }}</span>
+                                    {% if not item.slot.can_start %}
+                                        <span class="text-warning small d-block"><i class="bi bi-lock-fill me-1"></i>{{ item.slot.lock_reason }}</span>
+                                    {% endif %}
+                                </div>
+                                {% if item.slot.can_start %}
+                                    <form method="post" action="{% url 'trainer_launch_scheduled_session' item.session.class_id %}">
+                                        {% csrf_token %}
+                                        <button type="submit" class="btn btn-sm btn-success">
+                                            <i class="bi bi-play-circle-fill me-1"></i>Start Session
+                                        </button>
+                                    </form>
+                                {% else %}
+                                    <button type="button" class="btn btn-sm btn-secondary" disabled title="{{ item.slot.lock_reason }}">
+                                        <i class="bi bi-lock-fill me-1"></i>Start Session
+                                    </button>
+                                {% endif %}
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- Allocated Batches Grid (Bounded Scroll + Present / Future / Completed Tabs) -->
+    <div class="glass-card mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h4 class="fw-bold mb-0"><i class="bi bi-collection-fill text-primary me-2"></i>Your Allocated Course Batches</h4>
+            <div class="status-filter-bar" data-filter-target="trainer-batches-grid">
+                <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="present">Present <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="future">Future <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="completed">Completed <span class="pill-count">0</span></button>
+            </div>
+        </div>
+        {% if batch_cards %}
+            <div class="scroll-panel-lg">
+                <div id="trainer-batches-grid" class="row g-3">
+                    {% for item in batch_cards %}
+                        {% with batch=item.batch slot=item.slot %}
+                        <div class="col-md-6 col-lg-4"
+                             data-filter-status="{% if batch.batch_status == 'completed' %}completed{% elif batch.batch_status == 'started_soon' %}future{% else %}present{% endif %}">
+                            <div class="glass-card h-100 d-flex flex-column justify-content-between">
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-start mb-2">
+                                        <h5 class="fw-bold text-white mb-0">{{ batch.batch_title }}</h5>
+                                        <span class="badge bg-secondary">{{ batch.get_batch_status_display }}</span>
+                                    </div>
+                                    <p class="text-secondary small mb-2">{{ batch.batch_descriptions|default:"No description provided."|truncatechars:100 }}</p>
+                                    {% if slot.has_schedule %}
+                                        <div class="text-info small mb-2">
+                                            <i class="bi bi-clock me-1"></i>{{ slot.days_label }} • {{ slot.start_time_str }} – {{ slot.end_time_str }}
+                                        </div>
+                                    {% else %}
+                                        <div class="text-warning small mb-2"><i class="bi bi-exclamation-circle me-1"></i>Batch timing not set by admin</div>
+                                    {% endif %}
+                                    <div class="d-flex gap-3 text-secondary small mb-3">
+                                        <span><i class="bi bi-people-fill me-1"></i>{{ slot.enrolled_count }} Enrolled</span>
+                                        <span><i class="bi bi-camera-video-fill me-1"></i>{{ batch.class_count }} Classes</span>
+                                    </div>
+                                    {% if not slot.can_start and not item.is_currently_live %}
+                                        <div class="small text-warning mb-3"><i class="bi bi-lock-fill me-1"></i>{{ slot.lock_reason }}</div>
+                                    {% endif %}
+                                </div>
+                                <div class="d-flex gap-2">
+                                    <a href="{% url 'trainer_batch_details' batch.batch_id %}" class="btn btn-sm btn-secondary flex-grow-1">
+                                        <i class="bi bi-folder2-open me-1"></i>Open Batch
+                                    </a>
+                                    {% if item.is_currently_live %}
+                                        <span class="badge bg-success d-flex align-items-center px-2">Live Now</span>
+                                    {% elif slot.can_start %}
+                                        <form method="post" action="{% url 'trainer_start_session' batch.batch_id %}">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="session_title" value="Live Class: {{ batch.batch_title }}">
+                                            <button type="submit" class="btn btn-sm btn-primary" title="Start Live Class Now">
+                                                <i class="bi bi-camera-video-fill me-1"></i>Go Live
+                                            </button>
+                                        </form>
+                                    {% else %}
+                                        <button type="button" class="btn btn-sm btn-secondary" disabled title="{{ slot.lock_reason }}">
+                                            <i class="bi bi-lock-fill me-1"></i>Go Live
+                                        </button>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </div>
+                        {% endwith %}
+                    {% endfor %}
+                </div>
+            </div>
+        {% else %}
+            <div class="text-center py-5">
+                <i class="bi bi-journal-bookmark fs-1 text-secondary mb-3 d-block"></i>
+                <h5 class="text-white">No batches allocated yet</h5>
+                <p class="text-secondary small mb-0">Batches and student enrollments are assigned by the institute admin. Contact your admin to get allocated to a batch.</p>
+            </div>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var clockEl = document.getElementById('live-system-clock');
+    var initialActiveIds = [{% for item in active_sessions %}"{{ item.session.class_id }}",{% endfor %}];
+    var initialCanStartIds = [{% for item in batch_cards %}{% if item.slot.can_start %}"{{ item.batch.batch_id }}",{% endif %}{% endfor %}];
+    var reloadScheduled = false;
+
+    function formatHMS(totalSecs) {
+        totalSecs = Math.max(0, Math.floor(totalSecs));
+        var h = String(Math.floor(totalSecs / 3600)).padStart(2, '0');
+        var m = String(Math.floor((totalSecs % 3600) / 60)).padStart(2, '0');
+        var s = String(totalSecs % 60).padStart(2, '0');
+        return h + ':' + m + ':' + s;
+    }
+
+    function triggerRefresh() {
+        if (reloadScheduled) return;
+        reloadScheduled = true;
+        setTimeout(function () { window.location.reload(); }, 800);
+    }
+
+    function updateClockAndCountdowns() {
+        var now = new Date();
+        if (clockEl) {
+            clockEl.textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+
+        // Check active session end times -> auto-expire & refresh when done
+        document.querySelectorAll('.session-countdown').forEach(function (el) {
+            var iso = el.getAttribute('data-target-iso');
+            if (!iso) return;
+            var diffSec = Math.floor((new Date(iso).getTime() - now.getTime()) / 1000);
+            if (diffSec <= 0) {
+                el.textContent = 'Time completed — closing...';
+                triggerRefresh();
+            } else {
+                el.textContent = formatHMS(diffSec) + ' left';
+            }
+        });
+
+        // Check next batch start time -> auto-unlock when local clock matches start time
+        document.querySelectorAll('.next-batch-countdown').forEach(function (el) {
+            var iso = el.getAttribute('data-target-iso');
+            if (!iso) return;
+            var diffSec = Math.floor((new Date(iso).getTime() - now.getTime()) / 1000);
+            if (diffSec <= 0) {
+                el.textContent = '00:00:00 — Unlocking...';
+                triggerRefresh();
+            } else {
+                el.textContent = formatHMS(diffSec);
+            }
+        });
+    }
+
+    updateClockAndCountdowns();
+    setInterval(updateClockAndCountdowns, 1000);
+
+    // Sync with server every 15s to auto-expire ended sessions & reflect newly opened slots
+    setInterval(function () {
+        if (reloadScheduled) return;
+        fetch("{% url 'trainer_schedule_status' %}", { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : null; })
+            .then(function (data) {
+                if (!data) return;
+                var aChanged = JSON.stringify((data.active_session_ids || []).slice().sort()) !== JSON.stringify(initialActiveIds.slice().sort());
+                var sChanged = JSON.stringify((data.can_start_batch_ids || []).slice().sort()) !== JSON.stringify(initialCanStartIds.slice().sort());
+                if ((data.ended_ids && data.ended_ids.length > 0) || aChanged || sChanged) {
+                    triggerRefresh();
+                }
+            })
+            .catch(function () {});
+    }, 15000);
+});
+</script>
+{% endblock %}

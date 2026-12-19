@@ -1,0 +1,307 @@
+# Tifact Meet (Academy LMS) — Complete Codebase & Line-by-Line Walkthrough
+
+This guide explains **every part** of your project—how the pieces connect, what each file owns, and what every function and line block does—with direct clickable links to exact lines in your codebase.
+
+---
+
+## 1. Big-Picture Architecture
+
+Your application combines **two protocols** on the same port (`8000`):
+
+1. **HTTP / HTTPS** — handled by Django views & templates (Login, Dashboards, Batch Management, Assignments, Reports).
+2. **WebSockets (`ws://` / `wss://`)** — handled by **Django Channels** (`ClassroomConsumer`) for real-time Waiting Room admission, Live Chat, Announcements, Hand-Raise, Screen-Share state, and **WebRTC Signaling**.
+3. **WebRTC Peer-to-Peer Media** — once the WebSocket relays SDP offers/answers and ICE candidates, audio, video, and screen-share streams flow directly browser-to-browser (`RTCPeerConnection`).
+
+```mermaid
+flowchart TD
+    BrowserT["Trainer Browser (HTTPS + WSS)"]
+    BrowserS["Student Browser (HTTPS + WSS)"]
+    Server["ASGI Server (Uvicorn HTTPS / Daphne runserver)"]
+    Router["tifact_meet/asgi.py (ProtocolTypeRouter)"]
+    HTTP["Django Views (trainer/views.py, student/views.py, admin_meet/views.py)"]
+    WS["Channels Consumer (admin_meet/consumers.py)"]
+    Session["Django Sessions (trainer_id / student_id)"]
+    DB["SQLite Database (db.sqlite3)"]
+
+    BrowserT -->|"HTTPS & WSS"| Server
+    BrowserS -->|"HTTPS & WSS"| Server
+    Server --> Router
+    Router -->|"http"| HTTP
+    Router -->|"websocket + SessionMiddlewareStack"| WS
+    HTTP <--> Session
+    WS <--> Session
+    HTTP <--> DB
+    WS <--> DB
+    BrowserT <-->|"WebRTC Audio / Video / Screen Share"| BrowserS
+```
+
+### Live Classroom Sequence (From Login to Teaching & End Class)
+
+```mermaid
+sequenceDiagram
+    participant T as Trainer Browser
+    participant S as Student Browser
+    participant D as Django HTTP Views
+    participant W as Channels ClassroomConsumer
+    participant DB as SQLite DB
+
+    T->>D: POST /trainer/login/
+    D->>DB: Verify TrainerProfile
+    D-->>T: Set session["trainer_id"] -> /trainer/
+
+    T->>D: POST /trainer/batch/<id>/start-session/
+    D->>DB: Create LiveClass (status="active", meeting_id)
+    D-->>T: Redirect -> /trainer/meeting/<meeting_id>/
+    T->>W: WSS /ws/meeting/<meeting_id>/?role=trainer
+    W-->>T: room_state (participants, waiting_list, chat_history)
+
+    S->>D: POST /student/login/ -> GET /student/
+    D->>DB: Query active LiveClass for student's enrolled batches
+    D-->>S: Shows active session with Join Class button
+
+    S->>D: GET /student/meeting/<meeting_id>/
+    S->>W: WSS /ws/meeting/<meeting_id>/?role=student
+    W-->>S: waiting_for_approval (shows Waiting Overlay)
+    W-->>T: student_waiting (shows Allow / Deny buttons)
+
+    T->>W: action: "admit_student" (target_channel)
+    W->>DB: Create Attendance (join_date_time, present/late)
+    W-->>S: admitted (hides overlay, joins room)
+    S->>W: action: "peer_ready"
+    W-->>T: peer_joined (should_initiate_offer: true)
+
+    T->>W: action: "signal" (WebRTC SDP Offer)
+    W-->>S: signal (SDP Offer)
+    S->>W: action: "signal" (WebRTC SDP Answer + ICE)
+    W-->>T: signal (SDP Answer + ICE)
+    Note over T,S: Live Audio / Video / Screen Share flows directly via WebRTC
+
+    T->>W: action: "screen_share_state" (active: true)
+    W-->>S: screen_share_state -> Opens Screen Share Spotlight Stage
+
+    S->>W: action: "chat" / action: "media_state" (unmute)
+    W-->>T: chat_message / media_state_updated
+
+    T->>W: action: "end_class"
+    W->>DB: LiveClass status="completed", finalize Attendance %
+    W-->>S: class_ended -> Redirect to dashboard
+```
+
+---
+
+## 2. Core Configuration & HTTPS Server
+
+### A. [tifact_meet/settings.py](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/settings.py)
+- **[L28–L55](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/settings.py#L28-L55)** — `ALLOWED_HOSTS = ['*']` and `_detect_local_ips()`:
+  - Detects all IPv4 addresses of your host PC (e.g., `127.0.0.1`, `192.168.29.134`) using Python's `socket` module.
+  - Dynamically populates `CSRF_TRUSTED_ORIGINS` with `http://<ip>:8000`, `https://<ip>:8000`, plus ngrok and Cloudflare Tunnel domains so Django CSRF validation works over HTTPS on your Wi-Fi network.
+- **[L62–L74](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/settings.py#L62-L74)** — `INSTALLED_APPS`:
+  - `'daphne'` at line 63 (top of list) makes `python manage.py runserver` automatically run an ASGI server capable of WebSockets.
+  - `'channels'` enables Django Channels routing & channel layers.
+  - `'student'`, `'trainer'`, `'admin_meet'` are your 3 apps.
+- **[L104–L111](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/settings.py#L104-L111)** — `ASGI_APPLICATION` & `CHANNEL_LAYERS`:
+  - Points ASGI traffic to `tifact_meet.asgi.application`.
+  - Configures `InMemoryChannelLayer` so real-time rooms work locally without installing/running Redis.
+- **[L160–L168](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/settings.py#L160-L168)** — `STATIC_URL`, `STATICFILES_DIRS`, `MEDIA_URL`, `MEDIA_ROOT`:
+  - Serves CSS/JS from `static_files/` and uploaded assignments/profiles from `media/`.
+
+### B. [tifact_meet/asgi.py](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/asgi.py)
+- **[L10–L14](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/asgi.py#L10-L14)** — Sets `DJANGO_SETTINGS_MODULE` and initializes `django_asgi_app` *before* importing Channels consumers (required so Django models are loaded first).
+- **[L21–L28](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/asgi.py#L21-L28)** — `ProtocolTypeRouter`:
+  - `'http'` requests go to standard Django views.
+  - `'websocket'` connections pass through `AllowedHostsOriginValidator` → `SessionMiddlewareStack` (loads `request.session` into `self.scope["session"]` **without** `django.contrib.auth`) → `URLRouter(admin_meet.routing.websocket_urlpatterns)`.
+
+### C. [tifact_meet/urls.py](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/urls.py)
+- **[L12–L17](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/urls.py#L12-L17)** — Root URL table:
+  - `''` → `portal_home` (Portal chooser page).
+  - `'admin/'` → Django Admin panel.
+  - `'student/'` → includes [student/urls.py](file:///c:/Freelance_projects/Institute/tifact_meet/student/urls.py).
+  - `'trainer/'` → includes [trainer/urls.py](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/urls.py).
+- **[L19–L21](file:///c:/Freelance_projects/Institute/tifact_meet/tifact_meet/urls.py#L19-L21)** — When `DEBUG=True`, appends `staticfiles_urlpatterns()` (so `/static/` works when running `uvicorn` HTTPS directly) and `static(MEDIA_URL, ...)`.
+
+### D. [run_https.py](file:///c:/Freelance_projects/Institute/tifact_meet/run_https.py)
+Why this file exists: browsers disable `navigator.mediaDevices` (mic/camera/screen share) over plain `http://192.168.x.x`. Running `python run_https.py` serves HTTPS + WSS on your Wi-Fi IP.
+- **[L30–L45](file:///c:/Freelance_projects/Institute/tifact_meet/run_https.py#L30-L45)** — `get_lan_ips()`: Finds your PC's Wi-Fi/LAN IPv4 addresses.
+- **[L48–L84](file:///c:/Freelance_projects/Institute/tifact_meet/run_https.py#L48-L84)** — `ensure_self_signed_cert(lan_ips)`: Generates a 2048-bit RSA private key (`certs/key.pem`) and an X.509 certificate (`certs/cert.pem`) with Subject Alternative Names (SANs) for `localhost`, `127.0.0.1`, and your Wi-Fi IP.
+- **[L87–L118](file:///c:/Freelance_projects/Institute/tifact_meet/run_https.py#L87-L118)** — `main()`: Prints the exact `https://<LAN-IP>:8000` login URLs and starts `uvicorn.run('tifact_meet.asgi:application', host='0.0.0.0', port=port, ssl_keyfile=..., ssl_certfile=..., ws='websockets')`.
+
+---
+
+## 3. Pure Session Authentication — [admin_meet/session_auth.py](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/session_auth.py)
+
+Zero `django.contrib.auth` imports are used for trainer/student login. Everything runs on Django's session table (`django_session`) and your own models.
+
+- **[L16–L29](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/session_auth.py#L16-L29)** — `hash_password(raw_password)`:
+  - Generates a random 16-byte hex salt and computes `hashlib.pbkdf2_hmac('sha256', ..., 260000)` returning `pbkdf2_sha256$260000$<salt>$<hex>`.
+- **[L32–L57](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/session_auth.py#L32-L57)** — `verify_password(raw_password, stored_password)`:
+  - If `stored_password` starts with `pbkdf2_sha256$`, recomputes the PBKDF2 digest and compares with `hmac.compare_digest` (timing-safe).
+  - Otherwise falls back to constant-time plain-text comparison so passwords typed directly into Django Admin still work.
+- **[L64–L100](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/session_auth.py#L64-L100)** — Trainer session helpers:
+  - `login_trainer_session` ([L64–L68](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/session_auth.py#L64-L68)): Stores `trainer_id`, `trainer_username`, `trainer_fullname` in `request.session`.
+  - `logout_trainer_session` ([L71–L74](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/session_auth.py#L71-L74)): Pops only the trainer session keys (leaves student session untouched if testing in the same browser).
+  - `get_logged_in_trainer` ([L77–L89](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/session_auth.py#L77-L89)): Reads `trainer_id`, loads `TrainerProfile`, and verifies `trainer_status == 'active'`.
+  - `@trainer_session_required` ([L92–L100](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/session_auth.py#L92-L100)): Decorator that redirects unauthenticated requests to `trainer_login`, or attaches `request.trainer`.
+- **[L107–L139](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/session_auth.py#L107-L139)** — Student session helpers:
+  - Exact parallel functions (`login_student_session`, `logout_student_session`, `get_logged_in_student`, `@student_session_required`) using `student_id`, `student_username`, `student_fullname` and attaching `request.student`.
+
+---
+
+## 4. Database Models Overview
+
+- **[student/models.py](file:///c:/Freelance_projects/Institute/tifact_meet/student/models.py)** — `StudentProfile` ([L12–L44](file:///c:/Freelance_projects/Institute/tifact_meet/student/models.py#L12-L44)): UUID `student_id`, `student_fullname`, unique `student_email`, unique `student_username`, `student_password`, profile image, resume. *(Removed the unused circular import of `TrainerProfile`.)*
+- **[trainer/models.py](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/models.py)** — `TrainerProfile` ([L11–L111](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/models.py#L11-L111)): UUID `trainer_id`, `trainer_full_name`, `trainer_username`, `trainer_password`, skills JSON, `trainer_status`, plus `@property total_live_batches` and `total_trained_students`.
+- **[admin_meet/models.py](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/models.py)**:
+  - `CourseCurriculum` ([L15–L51](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/models.py#L15-L51)) → parent of `Batch`.
+  - `Batch` ([L57–L110](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/models.py#L57-L110)) → links `CourseCurriculum`, `TrainerProfile`, and `StudentProfile` (many-to-many through `BatchEnrollment`).
+  - `BatchEnrollment` ([L116–L151](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/models.py#L116-L151)) → unique `(batch, student)` membership with `status` (`active`/`completed`/`dropped`).
+  - `Assignment` ([L159–L204](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/models.py#L159-L204)) & `AssignmentSubmission` ([L211–L283](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/models.py#L211-L283)) → assignment prompts, student uploads/GitHub links, attempt numbers, marks, grades, and feedback.
+  - `LiveClass` ([L362–L421](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/models.py#L362-L421)) → scheduled/active/completed/cancelled sessions with unique `meeting_id`, `actual_start_time`, `actual_end_time`.
+  - `Attendance` ([L290–L354](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/models.py#L290-L354)) → unique `(live_class, student)` tracking `join_date_time`, `leave_date_time`, `total_attended_minutes`, `attendance_percentage`, and `attendance_status`.
+
+---
+
+## 5. Trainer Portal Backend — [trainer/urls.py](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/urls.py) & [trainer/views.py](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py)
+
+Every view below (except `trainer_login` and `trainer_logout`) is protected by `@trainer_session_required` and scopes queries strictly to `request.trainer`.
+
+| Function | Lines | URL Route | What It Does |
+| :--- | :--- | :--- | :--- |
+| `trainer_login` | [L40–L67](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L40-L67) | `/trainer/login/` | Matches `trainer_username` or `trainer_email`, checks password with `verify_password()`, checks `trainer_status == 'active'`, writes session keys, redirects to `/trainer/`. |
+| `trainer_logout` | [L70–L73](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L70-L73) | `/trainer/logout/` | Clears trainer session keys and redirects to login. |
+| `trainer_dashboard` | [L81–L137](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L81-L137) | `/trainer/` | Loads trainer's `Batch` list (annotated with active student & class counts), `active_sessions`, `scheduled_sessions` (ready to start), average completed class duration, and `CourseCurriculum` options for the Create Batch modal. |
+| `trainer_create_batch` | [L141–L177](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L141-L177) | `/trainer/batch/create/` | POST handler: attaches to selected `CourseCurriculum` (or auto-creates one), creates `Batch` with a random `room_name`. |
+| `trainer_batch_details` | [L181–L228](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L181-L228) | `/trainer/batch/<batch_id>/` | Loads batch info, active enrollments, unenrolled students dropdown, assignments with prefetched submissions, class history with attended counts, and active/scheduled sessions. |
+| `trainer_edit_batch` | [L232–L248](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L232-L248) | `/trainer/batch/<batch_id>/edit/` | POST handler updating title, description, timing, and status. |
+| `trainer_delete_batch` | [L252–L258](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L252-L258) | `/trainer/batch/<batch_id>/delete/` | POST handler deleting the trainer's batch. |
+| `trainer_enroll_student` | [L262–L280](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L262-L280) | `/trainer/batch/<batch_id>/enroll/` | POST handler creating/reactivating `BatchEnrollment` and syncing `batch.total_strength`. |
+| `trainer_remove_student` | [L284–L294](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L284-L294) | `/trainer/batch/<batch_id>/remove-student/<student_id>/` | POST handler deleting enrollment and updating `total_strength`. |
+| `trainer_start_session` | [L302–L332](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L302-L332) | `/trainer/batch/<batch_id>/start-session/` | POST handler creating an immediately `active` `LiveClass` with a 12-char UUID `meeting_id` and redirecting straight into `trainer_meet_room`. |
+| `trainer_schedule_session` | [L336–L371](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L336-L371) | `/trainer/batch/<batch_id>/schedule-session/` | POST handler saving a future `LiveClass` with `status='scheduled'`. |
+| `trainer_launch_scheduled_session` | [L375–L390](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L375-L390) | `/trainer/session/<class_id>/start/` | POST handler flipping a `scheduled` `LiveClass` to `status='active'`, setting `actual_start_time`, and opening the meeting room. |
+| `trainer_end_session` | [L394–L449](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L394-L449) | `/trainer/session/<class_id>/end/` | POST handler marking `LiveClass` `completed`, calculating `Attendance` percentages for all enrolled students, and pushing `class_ended_event` over Channels to disconnect live/waiting students. |
+| `trainer_meet_room` | [L453–L479](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L453-L479) | `/trainer/meeting/<meeting_id>/` | Verifies trainer ownership of the batch, activates session if needed, and renders [meeting-room-trainer.html](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/templates/trainer/meeting-room-trainer.html) with `window.classroomConfig`. |
+| `trainer_create_assignment` | [L487–L532](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L487-L532) | `/trainer/batch/<batch_id>/create-assignment/` | POST handler creating a published `Assignment` (including file attachment & due datetime parsing). |
+| `trainer_grade_submission` | [L536–L575](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L536-L575) | `/trainer/submission/<submission_id>/grade/` | POST handler saving `marks_obtained`, auto-computing letter grade (`A+`–`F`), `feedback`, `graded_at`, and `submitted_status='evaluated'`. |
+| `trainer_students` | [L583–L625](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L583-L625) | `/trainer/students/` | GET lists all `StudentProfile` rows with batch counts; POST validates uniqueness, hashes password via `hash_password()`, and creates a new student. |
+| `trainer_reports` | [L629–L676](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/views.py#L629-L676) | `/trainer/reports/` | Aggregates per-batch average attendance % (for Chart.js) and ranks top students by `Sum('total_attended_minutes')`. |
+
+---
+
+## 6. Student Portal Backend — [student/urls.py](file:///c:/Freelance_projects/Institute/tifact_meet/student/urls.py) & [student/views.py](file:///c:/Freelance_projects/Institute/tifact_meet/student/views.py)
+
+Every student view (except login/logout) is protected by `@student_session_required` and verifies active `BatchEnrollment`.
+
+| Function | Lines | URL Route | What It Does |
+| :--- | :--- | :--- | :--- |
+| `student_login` | [L29–L54](file:///c:/Freelance_projects/Institute/tifact_meet/student/views.py#L29-L54) | `/student/login/` | Matches `student_username` or `student_email`, checks `verify_password()`, writes `student_id` session keys, redirects to `/student/`. |
+| `student_logout` | [L57–L60](file:///c:/Freelance_projects/Institute/tifact_meet/student/views.py#L57-L60) | `/student/logout/` | Clears student session keys and redirects to login. |
+| `student_dashboard` | [L68–L122](file:///c:/Freelance_projects/Institute/tifact_meet/student/views.py#L68-L122) | `/student/` | Finds `enrolled_batch_ids` from `BatchEnrollment(status='active')`, fetches **only** `LiveClass(status='active')` for those batches (so students only see live classes for their own batches), upcoming scheduled sessions, recent grades, and unsubmitted pending assignments. |
+| `student_batch_details` | [L130–L193](file:///c:/Freelance_projects/Institute/tifact_meet/student/views.py#L130-L193) | `/student/batch/<batch_id>/` | Confirms enrollment (404 if not enrolled), pairs each published assignment with the student's latest submission, loads class history + personal attendance badges, and lists enrolled classmates. |
+| `student_submit_assignment` | [L197–L273](file:///c:/Freelance_projects/Institute/tifact_meet/student/views.py#L197-L273) | `/student/assignment/<assignment_id>/submit/` | POST handler verifying enrollment, accepting file/GitHub link/text, incrementing `attempt_number`, archiving previous file paths in `prev_all_files`, and saving `AssignmentSubmission`. |
+| `student_meeting_room` | [L281–L309](file:///c:/Freelance_projects/Institute/tifact_meet/student/views.py#L281-L309) | `/student/meeting/<meeting_id>/` | Checks enrollment AND `live_class.status == 'active'`; redirects back with a message if not active or not enrolled, else renders [meeting-room-student.html](file:///c:/Freelance_projects/Institute/tifact_meet/student/templates/student/meeting-room-student.html). |
+
+---
+
+## 7. Real-Time Classroom WebSocket Backend
+
+### A. [admin_meet/routing.py](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/routing.py)
+- **[L5–L7](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/routing.py#L5-L7)** — Maps `ws/meeting/<meeting_id>/` to `ClassroomConsumer.as_asgi()`.
+
+### B. [admin_meet/consumers.py](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py)
+This is the real-time brain of the live classroom.
+
+- **In-Memory Room State ([L16–L36](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L16-L36))**:
+  - `ROOMS[meeting_id]` stores: `trainer_channel`, `admitted` (dict of channel → user info), `waiting` (dict of waiting students awaiting approval), `screen_sharer`, `global_screen_share`, `chat_history`, and `announcements`.
+  - `cleanup_room_if_empty` removes the room dict once both `admitted` and `waiting` are empty.
+- **`connect()` ([L40–L164](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L40-L164))**:
+  - Parses `?role=trainer` or `?role=student` from the query string ([L50–L51](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L50-L51)).
+  - Calls `_authorize_connection(session, requested_role)` ([L58](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L58)). If unauthorized, sends `connection_error` JSON and closes the socket.
+  - **If Trainer ([L78–L124](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L78-L124))**: Marks `self.is_admitted = True`, registers in `room['admitted']`, joins the Channels group `meeting_<meeting_id>`, sends `room_state` (including any already-waiting students!), and broadcasts `peer_joined` to admitted students.
+  - **If Student ([L126–L164](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L126-L164))**: Adds student to `room['waiting']` (NOT `admitted` yet!), sends `waiting_for_approval` to the student, and sends `trainer_waiting_update` directly to the trainer's channel so the Allow/Deny card pops up immediately.
+- **`disconnect()` ([L166–L256](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L166-L256))**:
+  - Trainer disconnect: clears `trainer_channel` and any active screen-share state, broadcasts `peer_left` (leaving the session active in case the trainer refreshes).
+  - Student disconnect: if waiting, removes from waiting queue and updates trainer; if admitted, clears screen share if active, records leave time in `Attendance` (`_record_student_leave`), and broadcasts `peer_left`.
+- **`receive()` — All Incoming Client Actions ([L258–L519](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L258-L519))**:
+  - `admit_student` / `admit_all` ([L271–L280](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L271-L280)): Trainer allows a specific waiting student (one after another) or all waiting students via `_admit_single_student`.
+  - `deny_student` ([L282–L299](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L282-L299)): Trainer declines a waiting student → sends `student_denied_event` and closes their socket.
+  - `end_class` ([L301–L303](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L301-L303)): Calls `_end_live_class(room)`.
+  - Admission guard ([L306–L307](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L306-L307)): Blocks any waiting student from sending chat, signals, or media events before being admitted.
+  - `peer_ready` ([L310–L322](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L310-L322)): Sent by a newly admitted student once their media setup finishes → notifies existing peers (trainer + classmates) with `broadcast_peer_joined` so they initiate WebRTC offers without race conditions.
+  - `signal` ([L325–L341](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L325-L341)): Point-to-point relay of WebRTC SDP offers, SDP answers, and ICE candidates between admitted peers.
+  - `media_state` ([L344–L363](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L344-L363)): Syncs `is_muted` and `is_camera_on` flags to everyone's participant list & video tiles.
+  - `screen_share_state` ([L366–L398](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L366-L398)): Updates `room['screen_sharer']` and broadcasts to all admitted participants so the student interface opens/closes the Screen Share Stage.
+  - `hand_raise` ([L401–L419](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L401-L419)): Broadcasts raised-hand status so trainer gets a toast notification.
+  - `global_screen_share` & `grant_screen_share` ([L422–L468](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L422-L468)): Trainer grants/revokes student screen-share permissions globally or individually.
+  - `chat` ([L471–L495](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L471-L495)): Stores message in `room['chat_history']` (up to 200 messages) and broadcasts `chat_message` to the whole room.
+  - `announcement` ([L498–L519](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L498-L519)): Trainer-only broadcast stored in `room['announcements']`.
+- **Internal Helpers & Channel Layer Event Handlers ([L525–L648](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L525-L648))**:
+  - `_admit_single_student` ([L525–L568](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L525-L568)): Moves student from `waiting` → `admitted` (with `is_muted: True` initially), records DB join attendance, sends `student_admitted_event` to the student consumer so it sets `self.is_admitted = True` and joins the room group, and updates the trainer's waiting list.
+  - `_end_live_class` ([L570–L592](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L570-L592)): Finalizes DB attendance and broadcasts `class_ended_event` to both admitted AND waiting students.
+- **Database Sync-to-Async Helpers ([L653–L829](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L653-L829))**:
+  - `_authorize_connection` ([L654–L741](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L654-L741)): Validates `LiveClass`, session `trainer_id`/`student_id`, batch ownership or `BatchEnrollment`, and active status.
+  - `_record_student_join` ([L743–L768](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L743-L768)): Creates `Attendance` row, marks `'late'` if >15 mins after `actual_start_time`, else `'present'`.
+  - `_record_student_leave` ([L770–L793](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L770-L793)): Updates `leave_date_time`, adds elapsed minutes to `total_attended_minutes`, computes `attendance_percentage`.
+  - `_finalize_class_attendance` ([L795–L829](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/consumers.py#L795-L829)): Marks `LiveClass.status = 'completed'`, calculates final percentages for attendees, and records `'absent'` for enrolled students who never joined.
+
+---
+
+## 8. Frontend WebRTC & Classroom Engine
+
+### A. [static_files/js/webrtc.js](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/webrtc.js) — `WebRTCMeshManager`
+Handles pure peer-to-peer WebRTC connections without tying itself to DOM elements.
+
+- **`constructor` & track setters ([L4–L35](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/webrtc.js#L4-L35))**: Stores STUN servers (`stun.l.google.com:19302`), peer map `this.peers`, plus separate references to `localAudioTrack`, `localVideoTrack`, and `screenTrack`. `getActiveVideoTrack()` always prioritizes `screenTrack` over camera so newly admitted students immediately receive the shared screen.
+- **`addPeer(peerChannel, peerMeta, isInitiator)` ([L37–L99](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/webrtc.js#L37-L99))**:
+  - Creates `new RTCPeerConnection(this.iceConfig)`.
+  - **Key design ([L50–L63](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/webrtc.js#L50-L63))**: If a user has a local audio/video track, calls `pc.addTrack(...)`; otherwise adds `pc.addTransceiver('audio'/'video', { direction: 'recvonly' })`. That guarantees a student with no webcam or muted mic still receives the trainer's audio, camera, and shared screen!
+  - `pc.onicecandidate` forwards candidates via the WebSocket callback; `pc.ontrack` builds the peer's `MediaStream` and invokes `onRemoteStreamAdded`.
+  - If `isInitiator` is true, calls `_createAndSendOffer()`.
+- **`handleSignalingData()` ([L111–L157](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/webrtc.js#L111-L157))**:
+  - Auto-creates the peer if an offer arrives first, handles offer glare rollback, queues early ICE candidates in `pendingCandidates` until `setRemoteDescription` finishes, and replies with `createAnswer()` for incoming offers.
+- **`setScreenShareTrack`, `replaceVideoTrack`, `replaceAudioTrack` ([L159–L214](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/webrtc.js#L159-L214))**:
+  - Swaps camera ↔ screen share or enables a newly acquired mic/camera track on all active peers.
+  - **Automatic Renegotiation**: If a transceiver was previously `'recvonly'` (e.g., trainer had no webcam and then clicked Share Screen, or student had no mic and then clicked Unmute), upgrades `transceiver.direction = 'sendrecv'`, calls `replaceTrack(newTrack)`, and triggers `_createAndSendOffer()` so remote browsers immediately display the screen or play the student's voice!
+- **`toggleMic`, `toggleCamera`, `removePeer`, `closeAll` ([L220–L252](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/webrtc.js#L220-L252))**: Enables/disables tracks and cleans up peer connections on leave.
+
+### B. [static_files/js/meeting.js](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/meeting.js) — Classroom Controller
+Connects the HTML UI, Django Channels WebSocket, and `WebRTCMeshManager`.
+
+- **DOM Refs & Initial State ([L6–L71](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/meeting.js#L6-L71))**: Reads `window.classroomConfig` injected by Django; sets trainer `isMicOn=true, isCameraOn=true` and student `isMicOn=false, isCameraOn=false` (muted on join).
+- **WebSocket Lifecycle ([L77–L115](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/meeting.js#L77-L115))**: `connectWebSocket()` auto-picks `wss://` on HTTPS or `ws://` on HTTP, appends `?role=trainer|student`, and updates `#ws-status-badge`.
+- **`handleServerMessage(msg)` ([L120–L355](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/meeting.js#L120-L355))**: Central `switch (msg.type)` handling every server event:
+  - `room_state` (trainer init), `waiting_for_approval` (student waiting screen), `student_waiting` / `waiting_list_updated` (trainer Allow/Deny queue), `admitted` (student enters room & sends `peer_ready`), `access_denied`, `peer_joined`, `peer_left`, `signal`, `media_state_updated`, `screen_share_state`, `hand_raise_updated`, `global_screen_share_updated`, `screen_share_permission`, `chat_message`, `announcement`, and `class_ended`.
+- **Media Init & HTTPS Guard ([L360–L479](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/meeting.js#L360-L479))**:
+  - `checkMediaSupport()` checks if `navigator.mediaDevices` exists and alerts with clear `python run_https.py` guidance if opened over plain HTTP on a LAN IP.
+  - `initLocalMedia()` tries camera+mic → audio-only → receive-only for trainer; audio-only (initially muted) → listen-only for student.
+  - `renderLocalVideoTile()` shows live preview or initial-letter avatar when camera is off.
+- **Mic & Camera Toggles ([L484–L549](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/meeting.js#L484-L549))**:
+  - When unmuting or turning on camera for the first time, acquires the track via `getUserMedia` on demand, upgrades WebRTC via `replaceAudioTrack`/`replaceVideoTrack`, updates button icons, and broadcasts `media_state`.
+- **Screen Sharing & Spotlight Stage ([L554–L658](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/meeting.js#L554-L658))**:
+  - `startScreenSharing()` captures display via `getDisplayMedia`, calls `meshManager.setScreenShareTrack(...)`, opens `#screen-share-stage`, and broadcasts `screen_share_state: active=true`.
+  - `updateScreenShareStage()` attaches the presenter's stream (local or remote) to `#screen-share-video` and switches `#video-grid` to `.compact-strip` so the shared screen dominates the student view.
+- **Remote Video Tiles & Audio Autoplay Helper ([L663–L727](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/meeting.js#L663-L727))**:
+  - `addOrUpdateRemoteVideo()` creates/updates `<video>` tiles per peer; `safePlay()` catches browser autoplay blocks and reveals `#audio-unlock-btn` ("Click to Enable Audio") if needed.
+- **Trainer Waiting Lobby UI ([L731–L792](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/meeting.js#L731-L792))**:
+  - `renderWaitingList()` populates both the prominent top `#waiting-alert-bar` and the Peers tab `#waiting-lobby-list` with individual **Allow** (`admitStudent`) and **Deny** (`denyStudent`) buttons, plus **Allow All**.
+- **Hand Raise, Local Recording, Leave/End, Chat, Announcements & Timer ([L797–L1049](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/meeting.js#L797-L1049))**:
+  - Local `.webm` lecture recording (`MediaRecorder`), `leaveClassBtn` / `endClassBtn`, real-time chat bubbles with HTML escaping (`escapeHtml`), announcements, participant list with live mute/hand icons, and elapsed session timer.
+
+### C. [static_files/js/app.js](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/app.js) & [static_files/css/style.css](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/css/style.css)
+- **[app.js](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/js/app.js#L1-L38)**: Lightweight helper providing `LMS.toast()`, `LMS.formatDate()`, and `LMS.formatTime()` (removed the old mock `localStorage` auth & `login.html` redirect).
+- **[style.css](file:///c:/Freelance_projects/Institute/tifact_meet/static_files/css/style.css#L299-L361)**: Added styles for `.waiting-overlay`, `.waiting-alert-bar`, `.screen-share-stage` (`object-fit: contain` so code/slides are never cropped), and `.video-grid.compact-strip`.
+
+---
+
+## 9. Templates, Demo Seeder & Automated Tests
+
+- **Templates**:
+  - Portal & Logins: [portal.html](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/templates/admin_meet/portal.html), [trainer-login.html](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/templates/trainer/trainer-login.html), [student-login.html](file:///c:/Freelance_projects/Institute/tifact_meet/student/templates/student/student-login.html).
+  - Trainer Pages: [trainer/Base.html](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/templates/trainer/Base.html), [trainer-dashboard.html](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/templates/trainer/trainer-dashboard.html), [trainer-batch-detail.html](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/templates/trainer/trainer-batch-detail.html), [trainer-students.html](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/templates/trainer/trainer-students.html), [trainer-reports.html](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/templates/trainer/trainer-reports.html), [meeting-room-trainer.html](file:///c:/Freelance_projects/Institute/tifact_meet/trainer/templates/trainer/meeting-room-trainer.html).
+  - Student Pages: [student/Base.html](file:///c:/Freelance_projects/Institute/tifact_meet/student/templates/student/Base.html), [student-dashboard.html](file:///c:/Freelance_projects/Institute/tifact_meet/student/templates/student/student-dashboard.html), [student-batch-detail.html](file:///c:/Freelance_projects/Institute/tifact_meet/student/templates/student/student-batch-detail.html), [meeting-room-student.html](file:///c:/Freelance_projects/Institute/tifact_meet/student/templates/student/meeting-room-student.html).
+- **Demo Data Seeder** ([seed_demo_data.py](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/management/commands/seed_demo_data.py#L13-L111)): Creates `trainer1`, `rahul_s`, `priya_k`, `amit_v`, a course, a batch, a scheduled session, and a sample assignment via `python manage.py seed_demo_data`.
+- **Automated Test Suite** ([admin_meet/tests.py](file:///c:/Freelance_projects/Institute/tifact_meet/admin_meet/tests.py)):
+  - `SessionPortalFlowTests`: Tests redirects, pure-session trainer/student login (verifying `_auth_user_id` is NOT used), live session batch isolation, student registration, enrollment, assignment submission, grading, and logout.
+  - `ClassroomWebSocketTests`: Runs a real Channels `WebsocketCommunicator` session testing outsider rejection, waiting-room queueing, one-by-one student admission, WebRTC signal relay, screen-share state, unmute sync, live chat, late-joiner state sync, and `end_class` attendance finalization.
+
+
+c:\Users\HP\.gemini\antigravity\brain\d7ea1883-59b0-4804-b6f6-0dc981aa72b0\project_architecture_walkthrough.md

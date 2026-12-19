@@ -1,0 +1,482 @@
+{% extends 'branch/base_branch.html' %}
+{% load static %}
+
+{% block title %}Students | {{ branch.branch_name }}{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+        <div>
+            <h1 class="h2 fw-bold text-gradient mb-1">Student Management</h1>
+            <p class="text-secondary mb-0">Register students, manage profiles, and inspect batch allocations strictly for <strong>{{ branch.branch_name }}</strong>.</p>
+        </div>
+        <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 py-2 px-3">
+            <i class="bi bi-diagram-3-fill me-1"></i>{{ branch.branch_name }} ({{ branch.branch_code }})
+        </span>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="row g-4">
+        <!-- Left Column: Register Student (same structure as Admin Students, branch locked) -->
+        <div class="col-lg-4">
+            <div class="glass-card">
+                <h4 class="fw-bold mb-3"><i class="bi bi-person-plus-fill text-success me-2"></i>Register Student</h4>
+                <form method="post" action="{% url 'branch_students' %}">
+                    {% csrf_token %}
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Full Name *</label>
+                        <input type="text" name="student_fullname" class="form-control form-control-sm" placeholder="e.g. Rahul Sharma" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Username *</label>
+                        <input type="text" name="student_username" class="form-control form-control-sm" placeholder="e.g. rahul_s" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Email *</label>
+                        <input type="email" name="student_email" class="form-control form-control-sm" placeholder="e.g. rahul@academy.edu" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Login Password *</label>
+                        <input type="password" name="student_password" class="form-control form-control-sm" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Assigned Branch (Auto-Locked)</label>
+                        <input type="text" class="form-control form-control-sm bg-dark text-info" value="{{ branch.branch_name }} ({{ branch.branch_code }})" readonly>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Reference (Optional)</label>
+                        <input type="text" name="reference" class="form-control form-control-sm" placeholder="e.g. Referral / Website">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small"><i class="bi bi-layers-fill text-info me-1"></i>Enrolled Subcourses (For Tracking)</label>
+                        <div class="p-2 rounded border border-secondary bg-dark bg-opacity-50" style="max-height:125px;overflow-y:auto">
+                            <div class="d-flex flex-wrap gap-1">
+                                {% for sc in available_subcourses %}
+                                <label class="badge bg-dark border border-secondary text-light px-2 py-1 d-inline-flex align-items-center gap-1" style="cursor:pointer;font-weight:500">
+                                    <input type="checkbox" name="enrolled_subcourse_ids" value="{{ sc.subcourse_id }}" class="form-check-input m-0 reg-enrolled-sc-chk">
+                                    <span>{{ sc.name }}</span>
+                                </label>
+                                {% empty %}
+                                <span class="text-secondary small">No subcourses configured yet.</span>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small" for="reg-branch-batch-select">Allocate to Branch Batch Now (Optional)</label>
+                        <select name="batch_id" id="reg-branch-batch-select" class="form-select form-select-sm">
+                            <option value="">-- Allocate Later --</option>
+                        </select>
+                        <small id="reg-batch-match-hint" class="d-block text-secondary mt-1" style="font-size:0.74rem">
+                            Select one or more enrolled subcourses above to view matching ongoing batches.
+                        </small>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary w-100 py-2">Register Student</button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Right Column: Active Branch Students + Deactivated Branch Students -->
+        <div class="col-lg-8">
+            <div class="glass-card mb-4">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h4 class="fw-bold mb-0"><i class="bi bi-mortarboard-fill text-success me-2"></i>{{ branch.branch_name }} Active Students ({{ active_student_items|length }})</h4>
+                    <div class="status-filter-bar" data-filter-target="branch-students-body">
+                        <button type="button" class="filter-pill active" data-filter-value="all">All Active <span class="pill-count">0</span></button>
+                        <button type="button" class="filter-pill" data-filter-value="present">Allocated <span class="pill-count">0</span></button>
+                        <button type="button" class="filter-pill" data-filter-value="future">Unallocated <span class="pill-count">0</span></button>
+                    </div>
+                </div>
+
+                {% if active_student_items %}
+                    <div class="table-search-bar row g-2 align-items-center mb-3" data-filter-target="branch-students-body">
+                        <div class="col-md-5">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                                <input type="text" class="form-control" data-search-field="text" placeholder="Search name, @username, email, reference...">
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <select class="form-select form-select-sm" data-search-field="batch" data-search-match="token">
+                                <option value="">All Branch Batches</option>
+                                <option value="__none__">Unallocated (No Batch)</option>
+                                {% for b in batches %}
+                                    <option value="{{ b.batch_id }}">{{ b.batch_title }} ({{ b.trainer__trainer_full_name }})</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-3 d-flex align-items-center justify-content-end gap-2">
+                            <span class="text-secondary small search-match-count text-nowrap"></span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary clear-search-btn" disabled>Clear</button>
+                        </div>
+                    </div>
+
+                    <div class="table-scroll">
+                        <table class="table table-dark table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Username &amp; Password</th>
+                                    <th>Branch</th>
+                                    <th>Allocated Batches</th>
+                                    <th>Ongoing Subcourses</th>
+                                    <th>Completed Subcourses</th>
+                                    <th>Unallocated Subcourses</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="branch-students-body">
+                                {% for item in active_student_items %}
+                                    <tr data-filter-status="{% if item.enrollments %}present{% else %}future{% endif %}"
+                                        data-search-text="{{ item.student.student_fullname }} {{ item.student.student_username }} {{ item.student.student_email }} {{ branch.branch_name }} {{ item.student.reference|default:'' }} {% for sc in item.ongoing_subcourses %}{{ sc.name }} {% endfor %}{% for sc in item.completed_subcourses %}{{ sc.name }} {% endfor %}{% for sc in item.unallocated_subcourses %}{{ sc.name }} {% endfor %}"
+                                        data-search-batch="{% for enr in item.enrollments %}|{{ enr.batch.batch_id }}|{% endfor %}">
+                                        <td>
+                                            <a href="{% url 'branch_student_detail' item.student.student_id %}" class="fw-bold text-white text-decoration-none d-block">{{ item.student.student_fullname }}</a>
+                                            <span class="text-secondary">{{ item.student.student_email }}</span>
+                                        </td>
+                                        <td class="small" style="min-width:170px">
+                                            <div class="mb-1">
+                                                <span class="text-secondary">User:</span>
+                                                <code class="text-info">{{ item.student.student_username }}</code>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-1">
+                                                <span class="text-secondary">Pass:</span>
+                                                {% if item.student.decrypted_password %}
+                                                <code class="text-warning st-pw-mask" data-raw="{{ item.student.decrypted_password }}" data-shown="0">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</code>
+                                                <button type="button" class="btn btn-link p-0 text-secondary toggle-st-pw-btn" title="Show / Hide Password"><i class="bi bi-eye"></i></button>
+                                                {% else %}
+                                                <button type="button" class="btn btn-link p-0 text-warning text-decoration-none edit-bm-student-btn" style="font-size:.74rem" data-bs-toggle="modal" data-bs-target="#editBmStudentModal" data-url="{% url 'branch_student_edit' item.student.student_id %}" data-name="{{ item.student.student_fullname }}" data-email="{{ item.student.student_email }}" data-ref="{{ item.student.reference|default:'' }}" data-subcourses="{{ item.enrolled_subcourse_ids_csv }}" title="Legacy hashed password — click to set/record password"><i class="bi bi-key me-1"></i>Set / View via Edit</button>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25">{{ branch.branch_name }}</span>
+                                        </td>
+                                        <td>
+                                            {% if item.enrollments %}
+                                                {% for enr in item.enrollments %}
+                                                    <a href="{% url 'branch_batch_detail' enr.batch.batch_id %}" class="badge bg-primary text-decoration-none me-1 mb-1">{{ enr.batch.batch_title }}</a>
+                                                {% endfor %}
+                                            {% else %}
+                                                <span class="text-secondary">Not allocated</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% for sc in item.ongoing_subcourses %}
+                                                <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 me-1 mb-1">{{ sc.name }}</span>
+                                            {% empty %}
+                                                <span class="text-secondary">&mdash;</span>
+                                            {% endfor %}
+                                        </td>
+                                        <td>
+                                            {% for sc in item.completed_subcourses %}
+                                                <span class="badge bg-success me-1 mb-1"><i class="bi bi-check-circle-fill me-1"></i>{{ sc.name }}</span>
+                                            {% empty %}
+                                                <span class="text-secondary">&mdash;</span>
+                                            {% endfor %}
+                                        </td>
+                                        <td>
+                                            {% for sc in item.unallocated_subcourses %}
+                                                <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25 me-1 mb-1">{{ sc.name }}</span>
+                                            {% empty %}
+                                                <span class="text-secondary">&mdash;</span>
+                                            {% endfor %}
+                                        </td>
+                                        <td><span class="badge bg-success">Active</span></td>
+                                        <td>
+                                            <div class="d-flex gap-1">
+                                                <a href="{% url 'branch_student_detail' item.student.student_id %}" class="btn btn-sm btn-outline-info py-0 px-2" title="View Profile"><i class="bi bi-eye"></i></a>
+                                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 edit-bm-student-btn" data-bs-toggle="modal" data-bs-target="#editBmStudentModal" data-url="{% url 'branch_student_edit' item.student.student_id %}" data-name="{{ item.student.student_fullname }}" data-email="{{ item.student.student_email }}" data-ref="{{ item.student.reference|default:'' }}" data-subcourses="{{ item.enrolled_subcourse_ids_csv }}" title="Edit Student"><i class="bi bi-pencil"></i></button>
+                                                <form method="post" action="{% url 'branch_student_status' item.student.student_id %}" class="d-inline" onsubmit="return confirm('Deactivate {{ item.student.student_fullname }} and move to the Deactivated Students list?');">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="is_active" value="false">
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Deactivate Student"><i class="bi bi-person-x-fill"></i></button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No active students registered in {{ branch.branch_name }} yet.</p>
+                {% endif %}
+            </div>
+
+            <!-- Deactivated Branch Students List -->
+            <div class="glass-card" style="border-left:4px solid #ef4444 !important">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h5 class="fw-bold mb-0"><i class="bi bi-person-x-fill text-danger me-2"></i>Deactivated Students ({{ deactivated_student_items|length }})</h5>
+                        <span class="text-secondary small">Deactivated {{ branch.branch_name }} students cannot log in until reactivated.</span>
+                    </div>
+                </div>
+                {% if deactivated_student_items %}
+                    <div class="table-scroll">
+                        <table class="table table-dark table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Username &amp; Password</th>
+                                    <th>Branch</th>
+                                    <th>Allocated Batches</th>
+                                    <th>Ongoing Subcourses</th>
+                                    <th>Completed Subcourses</th>
+                                    <th>Unallocated Subcourses</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in deactivated_student_items %}
+                                    <tr>
+                                        <td>
+                                            <a href="{% url 'branch_student_detail' item.student.student_id %}" class="fw-bold text-white text-decoration-none d-block">{{ item.student.student_fullname }}</a>
+                                            <span class="text-secondary">{{ item.student.student_email }}</span>
+                                        </td>
+                                        <td class="small" style="min-width:170px">
+                                            <div class="mb-1">
+                                                <span class="text-secondary">User:</span>
+                                                <code class="text-info">{{ item.student.student_username }}</code>
+                                            </div>
+                                            <div class="d-flex align-items-center gap-1">
+                                                <span class="text-secondary">Pass:</span>
+                                                {% if item.student.decrypted_password %}
+                                                <code class="text-warning st-pw-mask" data-raw="{{ item.student.decrypted_password }}" data-shown="0">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</code>
+                                                <button type="button" class="btn btn-link p-0 text-secondary toggle-st-pw-btn" title="Show / Hide Password"><i class="bi bi-eye"></i></button>
+                                                {% else %}
+                                                <button type="button" class="btn btn-link p-0 text-warning text-decoration-none edit-bm-student-btn" style="font-size:.74rem" data-bs-toggle="modal" data-bs-target="#editBmStudentModal" data-url="{% url 'branch_student_edit' item.student.student_id %}" data-name="{{ item.student.student_fullname }}" data-email="{{ item.student.student_email }}" data-ref="{{ item.student.reference|default:'' }}" data-subcourses="{{ item.enrolled_subcourse_ids_csv }}" title="Legacy hashed password — click to set/record password"><i class="bi bi-key me-1"></i>Set / View via Edit</button>
+                                                {% endif %}
+                                            </div>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25">{{ branch.branch_name }}</span>
+                                        </td>
+                                        <td>
+                                            {% if item.enrollments %}
+                                                {% for enr in item.enrollments %}
+                                                    <a href="{% url 'branch_batch_detail' enr.batch.batch_id %}" class="badge bg-secondary text-decoration-none me-1 mb-1">{{ enr.batch.batch_title }}</a>
+                                                {% endfor %}
+                                            {% else %}
+                                                <span class="text-secondary">Not allocated</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% for sc in item.ongoing_subcourses %}
+                                                <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 me-1 mb-1">{{ sc.name }}</span>
+                                            {% empty %}
+                                                <span class="text-secondary">&mdash;</span>
+                                            {% endfor %}
+                                        </td>
+                                        <td>
+                                            {% for sc in item.completed_subcourses %}
+                                                <span class="badge bg-success me-1 mb-1"><i class="bi bi-check-circle-fill me-1"></i>{{ sc.name }}</span>
+                                            {% empty %}
+                                                <span class="text-secondary">&mdash;</span>
+                                            {% endfor %}
+                                        </td>
+                                        <td>
+                                            {% for sc in item.unallocated_subcourses %}
+                                                <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25 me-1 mb-1">{{ sc.name }}</span>
+                                            {% empty %}
+                                                <span class="text-secondary">&mdash;</span>
+                                            {% endfor %}
+                                        </td>
+                                        <td><span class="badge bg-danger">Deactivated</span></td>
+                                        <td>
+                                            <div class="d-flex gap-1">
+                                                <a href="{% url 'branch_student_detail' item.student.student_id %}" class="btn btn-sm btn-outline-info py-0 px-2" title="View Profile"><i class="bi bi-eye"></i></a>
+                                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 edit-bm-student-btn" data-bs-toggle="modal" data-bs-target="#editBmStudentModal" data-url="{% url 'branch_student_edit' item.student.student_id %}" data-name="{{ item.student.student_fullname }}" data-email="{{ item.student.student_email }}" data-ref="{{ item.student.reference|default:'' }}" data-subcourses="{{ item.enrolled_subcourse_ids_csv }}" title="Edit Student"><i class="bi bi-pencil"></i></button>
+                                                <form method="post" action="{% url 'branch_student_status' item.student.student_id %}" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="is_active" value="true">
+                                                    <button type="submit" class="btn btn-sm btn-outline-success py-0 px-2" title="Activate Student"><i class="bi bi-person-check-fill"></i></button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No deactivated students in {{ branch.branch_name }}.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Student Modal (same layout as Admin Edit Student, branch locked) -->
+    <div class="modal fade" id="editBmStudentModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="post" id="editBmStudentForm" class="modal-content bg-dark text-white border border-secondary">
+                {% csrf_token %}
+                <input type="hidden" name="next" value="list">
+                <input type="hidden" name="subcourses_submitted" value="1">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-info me-2"></i>Edit Student</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body d-flex flex-column gap-2">
+                    <div>
+                        <label class="form-label small text-secondary">Full Name *</label>
+                        <input type="text" name="student_fullname" id="bms_name" class="form-control form-control-sm" required>
+                    </div>
+                    <div>
+                        <label class="form-label small text-secondary">Email *</label>
+                        <input type="email" name="student_email" id="bms_email" class="form-control form-control-sm" required>
+                    </div>
+                    <div>
+                        <label class="form-label small text-secondary">Reference</label>
+                        <input type="text" name="reference" id="bms_ref" class="form-control form-control-sm">
+                    </div>
+                    <div>
+                        <label class="form-label small text-secondary">Assigned Branch (Locked)</label>
+                        <input type="text" class="form-control form-control-sm bg-dark text-info" value="{{ branch.branch_name }} ({{ branch.branch_code }})" readonly>
+                    </div>
+                    <div>
+                        <label class="form-label small text-secondary"><i class="bi bi-layers-fill text-info me-1"></i>Enrolled Subcourses</label>
+                        <div class="p-2 rounded border border-secondary bg-dark bg-opacity-50" style="max-height:115px;overflow-y:auto">
+                            <div class="d-flex flex-wrap gap-1">
+                                {% for sc in available_subcourses %}
+                                <label class="badge bg-dark border border-secondary text-light px-2 py-1 d-inline-flex align-items-center gap-1" style="cursor:pointer;font-weight:500">
+                                    <input type="checkbox" name="enrolled_subcourse_ids" value="{{ sc.subcourse_id }}" class="form-check-input m-0 bms-sc-chk">
+                                    <span>{{ sc.name }}</span>
+                                </label>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="form-label small text-secondary">Reset Password (optional)</label>
+                        <input type="password" name="student_password" class="form-control form-control-sm" placeholder="Leave blank to keep existing">
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-info text-dark fw-semibold">Save Changes</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+{{ allocatable_ongoing_batches|json_script:"branch-allocatable-batches-data" }}
+<script>
+(function() {
+    var dataEl = document.getElementById('branch-allocatable-batches-data');
+    var batchSelect = document.getElementById('reg-branch-batch-select');
+    var hintEl = document.getElementById('reg-batch-match-hint');
+    var scCheckboxes = Array.prototype.slice.call(document.querySelectorAll('.reg-enrolled-sc-chk'));
+    var ongoingBatches = [];
+    if (dataEl) {
+        try { ongoingBatches = JSON.parse(dataEl.textContent || '[]'); } catch (e) { ongoingBatches = []; }
+    }
+
+    function refreshAllocatableBatches() {
+        if (!batchSelect) return;
+        var selectedScIds = new Set(
+            scCheckboxes.filter(function(chk) { return chk.checked; }).map(function(chk) { return chk.value; })
+        );
+        var prevValue = batchSelect.value;
+
+        batchSelect.innerHTML = '';
+        var defaultOpt = document.createElement('option');
+        defaultOpt.value = '';
+        defaultOpt.textContent = '-- Allocate Later --';
+        batchSelect.appendChild(defaultOpt);
+
+        if (selectedScIds.size === 0) {
+            batchSelect.value = '';
+            if (hintEl) {
+                hintEl.className = 'd-block text-secondary mt-1';
+                hintEl.textContent = 'Select one or more enrolled subcourses above to view matching ongoing batches.';
+            }
+            if (window.LMS && window.LMS.syncSelectUI) window.LMS.syncSelectUI(batchSelect);
+            return;
+        }
+
+        var matched = [];
+        ongoingBatches.forEach(function(b) {
+            var aliveMatches = (b.alive_subcourses || []).filter(function(sc) {
+                return selectedScIds.has(sc.subcourse_id);
+            });
+            if (aliveMatches.length > 0) {
+                matched.push({ batch: b, aliveMatches: aliveMatches });
+            }
+        });
+
+        var keptPrev = false;
+        matched.forEach(function(item) {
+            var b = item.batch;
+            var opt = document.createElement('option');
+            opt.value = b.batch_id;
+            var aliveLabel = item.aliveMatches.map(function(sc) { return sc.name; }).join(', ');
+            var trainerPart = b.trainer_name ? ' (' + b.trainer_name + ')' : '';
+            opt.textContent = b.batch_title + trainerPart + ' — Alive: ' + aliveLabel;
+            if (b.batch_id === prevValue) keptPrev = true;
+            batchSelect.appendChild(opt);
+        });
+
+        batchSelect.value = keptPrev ? prevValue : '';
+
+        if (hintEl) {
+            if (matched.length > 0) {
+                hintEl.className = 'd-block text-info mt-1';
+                hintEl.textContent = 'Showing ' + matched.length + ' ongoing batch' + (matched.length === 1 ? '' : 'es') + ' with alive matching subcourse(s).';
+            } else {
+                hintEl.className = 'd-block text-warning mt-1';
+                hintEl.textContent = 'No ongoing branch batches currently have an alive (uncompleted) session for the selected subcourses.';
+            }
+        }
+        if (window.LMS && window.LMS.syncSelectUI) window.LMS.syncSelectUI(batchSelect);
+    }
+
+    scCheckboxes.forEach(function(chk) {
+        chk.addEventListener('change', refreshAllocatableBatches);
+    });
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', refreshAllocatableBatches);
+    } else {
+        refreshAllocatableBatches();
+    }
+})();
+
+document.querySelectorAll('.edit-bm-student-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        document.getElementById('editBmStudentForm').action = this.dataset.url;
+        document.getElementById('bms_name').value = this.dataset.name || '';
+        document.getElementById('bms_email').value = this.dataset.email || '';
+        document.getElementById('bms_ref').value = this.dataset.ref || '';
+        var selectedScs = new Set((this.dataset.subcourses || '').split(',').filter(Boolean));
+        document.querySelectorAll('#editBmStudentModal .bms-sc-chk').forEach(function(chk) {
+            chk.checked = selectedScs.has(chk.value);
+        });
+        var pwInput = document.querySelector('#editBmStudentModal input[name="student_password"]');
+        if (pwInput) pwInput.value = '';
+    });
+});
+document.querySelectorAll('.toggle-st-pw-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        var codeEl = this.previousElementSibling;
+        if (!codeEl) return;
+        var shown = codeEl.dataset.shown === '1';
+        codeEl.textContent = shown ? '\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022' : (codeEl.dataset.raw || '');
+        codeEl.dataset.shown = shown ? '0' : '1';
+        this.innerHTML = shown ? '<i class="bi bi-eye"></i>' : '<i class="bi bi-eye-slash text-warning"></i>';
+    });
+});
+</script>
+{% endblock %}

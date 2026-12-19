@@ -1,0 +1,398 @@
+{% extends 'admin_meet/Base.html' %}
+{% load static %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+        <div>
+            <h1 class="h2 fw-bold text-gradient mb-1"><i class="bi bi-people-fill me-2"></i>Employee Management</h1>
+            <p class="text-secondary mb-0">Unified directory for Branch Managers, Trainers (synced with Trainer accounts), and institute staff.</p>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+            <a href="{% url 'admin_panel_employee_manage' %}" class="btn btn-info text-dark fw-semibold">
+                <i class="bi bi-person-workspace me-1"></i>Manage
+            </a>
+            <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addEmployeeModal">
+                <i class="bi bi-person-plus-fill me-1"></i>Add Employee
+            </button>
+        </div>
+    </div>
+
+    {% if messages %}
+    {% for message in messages %}
+    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+        {{ message }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+    {% endfor %}
+    {% endif %}
+
+    <!-- Role KPI Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-md-3">
+            <div class="glass-card p-3">
+                <span class="text-secondary small d-block">Total Employees</span>
+                <span class="fs-3 fw-bold text-white">{{ total_employees }}</span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card p-3">
+                <span class="text-secondary small d-block">Branch Managers</span>
+                <span class="fs-3 fw-bold text-warning">{{ bm_count }}</span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card p-3">
+                <span class="text-secondary small d-block">Trainers</span>
+                <span class="fs-3 fw-bold text-primary">{{ trainer_emp_count }}</span>
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="glass-card p-3">
+                <span class="text-secondary small d-block">Coordinators &amp; Staff</span>
+                <span class="fs-3 fw-bold text-info">{{ other_emp_count }}</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filters & Table -->
+    <div class="glass-card">
+        <form method="get" class="row g-2 align-items-center mb-3">
+            <div class="col-md-3">
+                <input type="text" name="q" value="{{ search_q }}" class="form-control form-control-sm" placeholder="Search name, username, email...">
+            </div>
+            <div class="col-md-3">
+                <select name="branch" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Branches</option>
+                    <option value="unassigned" {% if branch_filter == 'unassigned' %}selected{% endif %}>Unassigned</option>
+                    {% for br in branches %}
+                    <option value="{{ br.branch_id }}" {% if branch_filter == br.branch_id|stringformat:'s' %}selected{% endif %}>{{ br.branch_name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="designation" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Roles</option>
+                    {% for code, label in designation_choices %}
+                    <option value="{{ code }}" {% if role_filter == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="col-md-2">
+                <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+                    <option value="">All Status</option>
+                    <option value="active" {% if status_filter == 'active' %}selected{% endif %}>Active</option>
+                    <option value="inactive" {% if status_filter == 'inactive' %}selected{% endif %}>Inactive</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-1">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1">Filter</button>
+                <a href="{% url 'admin_panel_employees' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+            </div>
+        </form>
+
+        {% if employees %}
+        <div class="table-scroll">
+            <table class="table table-dark table-hover align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>Employee</th>
+                        <th>Username &amp; Password</th>
+                        <th>Skills</th>
+                        <th>Designation</th>
+                        <th>Assigned Branch</th>
+                        <th>Join Date</th>
+                        <th>Contact</th>
+                        <th>Status</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for emp in employees %}
+                    <tr>
+                        <td>
+                            <strong class="text-white d-block">{{ emp.full_name }}</strong>
+                            <span class="text-secondary small">{{ emp.department|default:"General" }}</span>
+                            {% if emp.qualification or emp.experience %}
+                            <span class="text-info d-block" style="font-size:.74rem">{{ emp.qualification|default:"" }}{% if emp.qualification and emp.experience %} &bull; {% endif %}{% if emp.experience %}{{ emp.experience }} yr(s) exp{% endif %}</span>
+                            {% endif %}
+                        </td>
+                        <td class="small" style="min-width:170px">
+                            <div class="mb-1">
+                                <span class="text-secondary">User:</span>
+                                <code class="text-info">{{ emp.username }}</code>
+                            </div>
+                            <div class="d-flex align-items-center gap-1">
+                                <span class="text-secondary">Pass:</span>
+                                {% if emp.decrypted_password %}
+                                <code class="text-warning emp-pw-mask" data-raw="{{ emp.decrypted_password }}" data-shown="0">&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;</code>
+                                <button type="button" class="btn btn-link p-0 text-secondary toggle-emp-pw-btn" title="Show / Hide Password"><i class="bi bi-eye"></i></button>
+                                {% else %}
+                                <button type="button" class="btn btn-link p-0 text-warning text-decoration-none edit-emp-btn" style="font-size:.74rem" data-bs-toggle="modal" data-bs-target="#editEmployeeModal" data-id="{{ emp.employee_id }}" data-name="{{ emp.full_name }}" data-email="{{ emp.email }}" data-mobile="{{ emp.mobile }}" data-designation="{{ emp.designation }}" data-department="{{ emp.department }}" data-branch="{{ emp.branch_id|default:'' }}" data-skills="{{ emp.skills|join:', ' }}" data-experience="{{ emp.experience|default:0 }}" data-qualification="{{ emp.qualification|default:'' }}" data-joindate="{{ emp.display_join_date|date:'Y-m-d'|default:'' }}" title="Legacy hashed password — click to set/record password">
+                                    <i class="bi bi-key me-1"></i>Set / View via Edit
+                                </button>
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td style="min-width:140px">
+                            {% if emp.skills %}
+                            <div class="d-flex flex-wrap gap-1">
+                                {% for sk in emp.skills %}
+                                <span class="badge bg-dark border border-secondary text-light" style="font-size:.68rem">{{ sk }}</span>
+                                {% endfor %}
+                            </div>
+                            {% else %}
+                            <span class="text-secondary small">&mdash;</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if emp.designation == 'branch_manager' %}
+                            <span class="badge bg-warning text-dark">Branch Manager</span>
+                            {% elif emp.designation == 'trainer' %}
+                            <span class="badge bg-primary">Trainer</span>
+                            {% else %}
+                            <span class="badge bg-info text-dark">{{ emp.get_designation_display }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if emp.branch %}
+                            <a href="{% url 'admin_panel_branch_detail' emp.branch.branch_id %}" class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 text-decoration-none">{{ emp.branch.branch_name }}</a>
+                            {% else %}
+                            <span class="text-secondary small">Unassigned</span>
+                            {% endif %}
+                        </td>
+                        <td class="small text-nowrap text-light">
+                            {{ emp.display_join_date|date:"M d, Y"|default:"—" }}
+                        </td>
+                        <td class="small">
+                            <span class="text-white d-block">{{ emp.email }}</span>
+                            <span class="text-secondary">{{ emp.mobile|default:"—" }}</span>
+                        </td>
+                        <td>
+                            {% if emp.is_active %}<span class="badge bg-success">Active</span>{% else %}<span class="badge bg-secondary">Inactive</span>{% endif %}
+                        </td>
+                        <td>
+                            <div class="d-flex gap-1">
+                                <a href="{% url 'admin_panel_employee_manage' %}?employee_id={{ emp.employee_id }}" class="btn btn-sm btn-info text-dark fw-semibold py-1 px-2" title="Manage Employee 360°">Manage</a>
+                                <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2 edit-emp-btn" data-bs-toggle="modal" data-bs-target="#editEmployeeModal" data-id="{{ emp.employee_id }}" data-name="{{ emp.full_name }}" data-email="{{ emp.email }}" data-mobile="{{ emp.mobile }}" data-designation="{{ emp.designation }}" data-department="{{ emp.department }}" data-branch="{{ emp.branch_id|default:'' }}" data-skills="{{ emp.skills|join:', ' }}" data-experience="{{ emp.experience|default:0 }}" data-qualification="{{ emp.qualification|default:'' }}" data-joindate="{{ emp.display_join_date|date:'Y-m-d'|default:'' }}" title="Edit Employee"><i class="bi bi-pencil"></i></button>
+                                <form method="post" action="{% url 'admin_panel_employee_toggle' emp.employee_id %}" class="d-inline">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm {% if emp.is_active %}btn-outline-warning{% else %}btn-outline-success{% endif %} py-1 px-2" title="{% if emp.is_active %}Deactivate{% else %}Activate{% endif %}">
+                                        <i class="bi {% if emp.is_active %}bi-person-slash{% else %}bi-person-check{% endif %}"></i>
+                                    </button>
+                                </form>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page_obj.has_other_pages %}
+        <nav class="mt-3 d-flex justify-content-end">
+            <ul class="pagination pagination-sm mb-0">
+                {% if page_obj.has_previous %}<li class="page-item"><a class="page-link bg-dark border-secondary text-white" href="?page={{ page_obj.previous_page_number }}&q={{ search_q }}&branch={{ branch_filter }}&designation={{ role_filter }}&status={{ status_filter }}">Prev</a></li>{% endif %}
+                <li class="page-item disabled"><span class="page-link bg-dark border-secondary text-secondary">Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
+                {% if page_obj.has_next %}<li class="page-item"><a class="page-link bg-dark border-secondary text-white" href="?page={{ page_obj.next_page_number }}&q={{ search_q }}&branch={{ branch_filter }}&designation={{ role_filter }}&status={{ status_filter }}">Next</a></li>{% endif %}
+            </ul>
+        </nav>
+        {% endif %}
+        {% else %}
+        <p class="text-secondary small mb-0">No employees match the current filters.</p>
+        {% endif %}
+    </div>
+
+    <!-- Add Employee Modal -->
+    <div class="modal fade" id="addEmployeeModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <form method="post" class="modal-content bg-dark text-white border border-secondary">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="create">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-person-plus-fill text-primary me-2"></i>Add Employee</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Full Name *</label>
+                        <input type="text" name="full_name" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Username *</label>
+                        <input type="text" name="username" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Email *</label>
+                        <input type="email" name="email" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Mobile</label>
+                        <input type="text" name="mobile" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Password *</label>
+                        <input type="password" name="password" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Designation / Role *</label>
+                        <select name="designation" class="form-select">
+                            {% for code, label in designation_choices %}
+                            <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Assign Branch</label>
+                        <select name="branch_id" class="form-select">
+                            <option value="">— Unassigned —</option>
+                            {% for br in branches %}
+                            <option value="{{ br.branch_id }}">{{ br.branch_name }} ({{ br.branch_code }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Department</label>
+                        <input type="text" name="department" class="form-control" placeholder="e.g., Operations / Training">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small text-secondary">Skills (comma separated)</label>
+                        <input type="text" name="skills" class="form-control" placeholder="e.g., Python, Django, SQL">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Exp (Yrs)</label>
+                        <input type="number" name="experience" class="form-control" min="0" value="0">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Qualification</label>
+                        <input type="text" name="qualification" class="form-control" placeholder="e.g., B.Tech / M.Tech / MBA">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Join Date</label>
+                        <input type="date" name="join_date" class="form-control">
+                    </div>
+                    <div class="col-12">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" value="1" id="add_set_bm" name="set_as_branch_manager" checked>
+                            <label class="form-check-label small text-secondary" for="add_set_bm">If role is Branch Manager, automatically assign as manager of the selected branch.</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Create Employee</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Employee Modal -->
+    <div class="modal fade" id="editEmployeeModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog modal-lg">
+            <form method="post" class="modal-content bg-dark text-white border border-secondary">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit">
+                <input type="hidden" name="employee_id" id="edit_emp_id">
+                <div class="modal-header border-secondary">
+                    <h5 class="modal-title fw-bold"><i class="bi bi-pencil-square text-info me-2"></i>Edit Employee</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body row g-3">
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Full Name *</label>
+                        <input type="text" name="full_name" id="edit_emp_name" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Email *</label>
+                        <input type="email" name="email" id="edit_emp_email" class="form-control" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Mobile</label>
+                        <input type="text" name="mobile" id="edit_emp_mobile" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">New Password (leave blank to keep)</label>
+                        <input type="password" name="password" class="form-control">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Designation / Role</label>
+                        <select name="designation" id="edit_emp_designation" class="form-select">
+                            {% for code, label in designation_choices %}
+                            <option value="{{ code }}">{{ label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Assigned Branch</label>
+                        <select name="branch_id" id="edit_emp_branch" class="form-select">
+                            <option value="">— Unassigned —</option>
+                            {% for br in branches %}
+                            <option value="{{ br.branch_id }}">{{ br.branch_name }} ({{ br.branch_code }})</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Department</label>
+                        <input type="text" name="department" id="edit_emp_department" class="form-control">
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small text-secondary">Skills (comma separated)</label>
+                        <input type="text" name="skills" id="edit_emp_skills" class="form-control" placeholder="e.g., Python, Django, SQL">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small text-secondary">Exp (Yrs)</label>
+                        <input type="number" name="experience" id="edit_emp_experience" class="form-control" min="0" value="0">
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small text-secondary">Qualification</label>
+                        <input type="text" name="qualification" id="edit_emp_qualification" class="form-control" placeholder="e.g., B.Tech / M.Tech / MBA">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small text-secondary">Join Date</label>
+                        <input type="date" name="join_date" id="edit_emp_joindate" class="form-control">
+                    </div>
+                    <div class="col-md-6 d-flex align-items-end">
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" value="1" id="edit_set_bm" name="set_as_branch_manager">
+                            <label class="form-check-label small text-secondary" for="edit_set_bm">Set as Branch Manager for selected branch</label>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer border-secondary">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-info text-dark fw-semibold">Update Employee</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.edit-emp-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        document.getElementById('edit_emp_id').value = this.dataset.id || '';
+        document.getElementById('edit_emp_name').value = this.dataset.name || '';
+        document.getElementById('edit_emp_email').value = this.dataset.email || '';
+        document.getElementById('edit_emp_mobile').value = this.dataset.mobile || '';
+        document.getElementById('edit_emp_designation').value = this.dataset.designation || 'staff';
+        document.getElementById('edit_emp_department').value = this.dataset.department || '';
+        document.getElementById('edit_emp_branch').value = this.dataset.branch || '';
+        document.getElementById('edit_emp_skills').value = this.dataset.skills || '';
+        document.getElementById('edit_emp_experience').value = this.dataset.experience || '0';
+        document.getElementById('edit_emp_qualification').value = this.dataset.qualification || '';
+        document.getElementById('edit_emp_joindate').value = this.dataset.joindate || '';
+    });
+});
+document.querySelectorAll('.toggle-emp-pw-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+        const codeEl = this.previousElementSibling;
+        if (!codeEl) return;
+        const shown = codeEl.dataset.shown === '1';
+        codeEl.textContent = shown ? '••••••••' : (codeEl.dataset.raw || '');
+        codeEl.dataset.shown = shown ? '0' : '1';
+        this.innerHTML = shown ? '<i class="bi bi-eye"></i>' : '<i class="bi bi-eye-slash text-warning"></i>';
+    });
+});
+</script>
+{% endblock %}

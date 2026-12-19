@@ -1,0 +1,319 @@
+{% extends 'admin_meet/Base.html' %}
+{% load static %}
+
+{% block title %}Courses, Subcourses & Topics | Institute Admin{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="h2 fw-bold text-gradient mb-1">Courses, Subcourses &amp; Topics</h1>
+            <p class="text-secondary mb-0">Add and manage courses, standalone subcourses, and exam topics for each subcourse.</p>
+        </div>
+        <a href="{% url 'admin_panel_question_bank' %}" class="btn btn-sm btn-primary">
+            <i class="bi bi-database-fill-check me-1"></i>Open Question Bank
+        </a>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- SECTION 1: COURSES -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-4">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-plus-circle-fill text-primary me-2"></i>Add Course</h5>
+                <form method="post" action="{% url 'admin_panel_courses' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="create_course">
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Course Title *</label>
+                        <input type="text" name="course_title" class="form-control form-control-sm" placeholder="e.g. Python Full Stack" required>
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Duration</label>
+                        <input type="text" name="course_duration" class="form-control form-control-sm" placeholder="e.g. 12 Weeks / 3 Months">
+                    </div>
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Status</label>
+                        <select name="course_status" class="form-select form-select-sm">
+                            <option value="published" selected>Published (Active)</option>
+                            <option value="draft">Draft</option>
+                            <option value="archived">Archived (Inactive)</option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small">Description</label>
+                        <textarea name="course_description" class="form-control form-control-sm" rows="2"></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary w-100 py-2">Create Course</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="glass-card h-100">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-book-half text-info me-2"></i>All Courses ({{ courses|length }})</h5>
+                    <div class="status-filter-bar" data-filter-target="admin-courses-body">
+                        <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                        <button type="button" class="filter-pill" data-filter-value="present">Published <span class="pill-count">0</span></button>
+                        <button type="button" class="filter-pill" data-filter-value="future">Draft <span class="pill-count">0</span></button>
+                        <button type="button" class="filter-pill" data-filter-value="completed">Archived <span class="pill-count">0</span></button>
+                    </div>
+                </div>
+                {% if courses %}
+                    <div class="table-search-bar row g-2 align-items-center mb-3" data-filter-target="admin-courses-body">
+                        <div class="col-md-6">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                                <input type="text" class="form-control" data-search-field="text" placeholder="Search course title or description...">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <input type="text" class="form-control form-control-sm" data-search-field="duration" placeholder="Duration">
+                        </div>
+                        <div class="col-md-3 d-flex align-items-center justify-content-end gap-2">
+                            <span class="text-secondary small search-match-count text-nowrap"></span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary clear-search-btn" disabled>Clear</button>
+                        </div>
+                    </div>
+                    <div class="table-scroll">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Course</th>
+                                    <th>Duration</th>
+                                    <th>Batches</th>
+                                    <th>Status</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-courses-body">
+                                {% for c in courses %}
+                                    <tr data-filter-status="{% if c.course_status == 'published' %}present{% elif c.course_status == 'draft' %}future{% else %}completed{% endif %}" data-search-text="{{ c.course_title }} {{ c.course_description|default:'' }}" data-search-duration="{{ c.course_duration|default:'' }}">
+                                        <td>
+                                            <strong class="text-white d-block">{{ c.course_title }}</strong>
+                                            <span class="text-secondary small">{{ c.course_description|default:""|truncatechars:70 }}</span>
+                                        </td>
+                                        <td>{{ c.course_duration|default:"—" }}</td>
+                                        <td><span class="badge bg-secondary">{{ c.batch_count }} Batch(es)</span></td>
+                                        <td>
+                                            {% if c.course_status == 'published' %}<span class="badge bg-success">Published</span>
+                                            {% elif c.course_status == 'draft' %}<span class="badge bg-warning text-dark">Draft</span>
+                                            {% else %}<span class="badge bg-secondary">Archived</span>{% endif %}
+                                        </td>
+                                        <td>
+                                            <div class="d-flex gap-1">
+                                                <button type="button" class="btn btn-sm btn-outline-info py-0 px-2 edit-course-btn" data-bs-toggle="modal" data-bs-target="#editCourseModal" data-id="{{ c.course_id }}" data-title="{{ c.course_title }}" data-duration="{{ c.course_duration|default:'' }}" data-status="{{ c.course_status }}" data-desc="{{ c.course_description|default:'' }}" title="Edit Course"><i class="bi bi-pencil"></i></button>
+                                                <form method="post" action="{% url 'admin_panel_courses' %}" class="d-inline">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="action" value="toggle_course">
+                                                    <input type="hidden" name="course_id" value="{{ c.course_id }}">
+                                                    <button type="submit" class="btn btn-sm {% if c.course_status == 'published' %}btn-outline-warning{% else %}btn-outline-success{% endif %} py-0 px-2" title="{% if c.course_status == 'published' %}Deactivate (Archive){% else %}Activate (Publish){% endif %}"><i class="bi {% if c.course_status == 'published' %}bi-pause-circle{% else %}bi-play-circle{% endif %}"></i></button>
+                                                </form>
+                                                <form method="post" action="{% url 'admin_panel_delete_course' c.course_id %}" onsubmit="return confirm('Delete course {{ c.course_title }}?');">
+                                                    {% csrf_token %}
+                                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" {% if c.batch_count > 0 %}disabled title="Has linked batches"{% endif %}><i class="bi bi-trash"></i></button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No courses created yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- SECTION 2: SUBCOURSES & TOPICS -->
+    <div class="row g-4">
+        <div class="col-lg-4">
+            <div class="glass-card mb-4">
+                <h5 class="fw-bold mb-3"><i class="bi bi-layers-fill text-info me-2"></i>Add Subcourse</h5>
+                <form method="post" action="{% url 'admin_panel_courses' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="create_subcourse">
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Subcourse Name *</label>
+                        <input type="text" name="subcourse_name" class="form-control form-control-sm" placeholder="e.g. Node.js, FastAPI, Docker" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small">Description</label>
+                        <input type="text" name="subcourse_description" class="form-control form-control-sm" placeholder="Short summary...">
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-outline-info w-100">Add Subcourse</button>
+                </form>
+            </div>
+
+            <div class="glass-card">
+                <h5 class="fw-bold mb-3"><i class="bi bi-plus-square-fill text-primary me-2"></i>Add Topic to Subcourse</h5>
+                <form method="post" action="{% url 'admin_panel_courses' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="create_topic">
+                    <div class="mb-2">
+                        <label class="form-label text-secondary small">Select Subcourse *</label>
+                        <select name="subcourse_id" class="form-select form-select-sm" required>
+                            {% for sc in subcourses %}
+                                <option value="{{ sc.subcourse_id }}">{{ sc.name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label text-secondary small">Topic Title *</label>
+                        <input type="text" name="topic_title" class="form-control form-control-sm" placeholder="e.g. Async Generators & Decorators" required>
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-primary w-100">Add Topic (Auto 15 MCQs)</button>
+                </form>
+            </div>
+        </div>
+
+        <div class="col-lg-8">
+            <div class="glass-card h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold mb-0"><i class="bi bi-journal-code text-info me-2"></i>Subcourses &amp; Topics ({{ subcourses|length }})</h5>
+                        <span class="text-secondary small">Edit any subcourse or topic, or click a topic to open its Question Bank.</span>
+                    </div>
+                </div>
+                <div class="row g-3 scroll-panel-lg">
+                    {% for sc in subcourses %}
+                        <div class="col-md-6">
+                            <div class="p-3 rounded h-100" style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.1)">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                    <div>
+                                        <strong class="text-white">{{ sc.name }}</strong>
+                                        {% if not sc.is_active %}<span class="badge bg-secondary ms-1" style="font-size:.65rem">Inactive</span>{% endif %}
+                                    </div>
+                                    <div class="d-flex gap-1 align-items-center">
+                                        <button type="button" class="btn btn-sm btn-outline-info py-0 px-1 edit-subcourse-btn" data-bs-toggle="modal" data-bs-target="#editSubcourseModal" data-id="{{ sc.subcourse_id }}" data-name="{{ sc.name }}" data-desc="{{ sc.description|default:'' }}" title="Edit Subcourse"><i class="bi bi-pencil" style="font-size:.75rem"></i></button>
+                                        <form method="post" action="{% url 'admin_panel_courses' %}" class="d-inline" onsubmit="return confirm('Delete subcourse {{ sc.name|escapejs }} and all its topics?');">
+                                            {% csrf_token %}
+                                            <input type="hidden" name="action" value="delete_subcourse">
+                                            <input type="hidden" name="subcourse_id" value="{{ sc.subcourse_id }}">
+                                            <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-1" title="Delete Subcourse"><i class="bi bi-trash" style="font-size:.75rem"></i></button>
+                                        </form>
+                                        <span class="badge bg-primary align-self-center">{{ sc.topic_count }}</span>
+                                    </div>
+                                </div>
+                                {% if sc.description %}
+                                    <p class="text-secondary small mb-2">{{ sc.description|truncatechars:85 }}</p>
+                                {% endif %}
+                                <div class="d-flex flex-wrap gap-1 mt-2">
+                                    {% for t in sc.topics.all %}
+                                        <span class="d-inline-flex align-items-center gap-1 badge bg-dark border border-secondary text-light" style="font-size:.7rem">
+                                            <a href="{% url 'admin_panel_question_bank' %}?subcourse_id={{ sc.subcourse_id }}&topic_id={{ t.topic_id }}" class="text-light text-decoration-none" title="Manage Question Bank">
+                                                <i class="bi bi-question-circle text-info me-1"></i>{{ t.order }}. {{ t.title }}
+                                            </a>
+                                            <button type="button" class="btn btn-link p-0 text-warning edit-topic-btn" data-bs-toggle="modal" data-bs-target="#editTopicModal" data-id="{{ t.topic_id }}" data-title="{{ t.title }}" data-order="{{ t.order }}" title="Edit Topic"><i class="bi bi-pencil-fill" style="font-size:.62rem"></i></button>
+                                            <form method="post" action="{% url 'admin_panel_courses' %}" class="d-inline m-0" onsubmit="return confirm('Delete topic {{ t.title|escapejs }}?');">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="action" value="delete_topic">
+                                                <input type="hidden" name="topic_id" value="{{ t.topic_id }}">
+                                                <button type="submit" class="btn btn-link p-0 text-danger" title="Delete Topic"><i class="bi bi-trash-fill" style="font-size:.62rem"></i></button>
+                                            </form>
+                                        </span>
+                                    {% empty %}
+                                        <span class="text-secondary small">No topics yet</span>
+                                    {% endfor %}
+                                </div>
+                            </div>
+                        </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Edit Course Modal -->
+    <div class="modal fade" id="editCourseModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="post" action="{% url 'admin_panel_courses' %}" class="modal-content bg-dark text-white border border-secondary">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit_course">
+                <input type="hidden" name="course_id" id="ec_id">
+                <div class="modal-header border-secondary"><h5 class="modal-title fw-bold">Edit Course</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body d-flex flex-column gap-2">
+                    <div><label class="form-label small text-secondary">Course Title *</label><input type="text" name="course_title" id="ec_title" class="form-control form-control-sm" required></div>
+                    <div><label class="form-label small text-secondary">Duration</label><input type="text" name="course_duration" id="ec_duration" class="form-control form-control-sm"></div>
+                    <div><label class="form-label small text-secondary">Status</label><select name="course_status" id="ec_status" class="form-select form-select-sm"><option value="published">Published</option><option value="draft">Draft</option><option value="archived">Archived</option></select></div>
+                    <div><label class="form-label small text-secondary">Description</label><textarea name="course_description" id="ec_desc" rows="3" class="form-control form-control-sm"></textarea></div>
+                </div>
+                <div class="modal-footer border-secondary"><button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-sm btn-info text-dark fw-semibold">Save Course</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Subcourse Modal -->
+    <div class="modal fade" id="editSubcourseModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="post" action="{% url 'admin_panel_courses' %}" class="modal-content bg-dark text-white border border-secondary">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit_subcourse">
+                <input type="hidden" name="subcourse_id" id="esc_id">
+                <div class="modal-header border-secondary"><h5 class="modal-title fw-bold">Edit Subcourse</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body d-flex flex-column gap-2">
+                    <div><label class="form-label small text-secondary">Subcourse Name *</label><input type="text" name="subcourse_name" id="esc_name" class="form-control form-control-sm" required></div>
+                    <div><label class="form-label small text-secondary">Description</label><textarea name="subcourse_description" id="esc_desc" rows="2" class="form-control form-control-sm"></textarea></div>
+                </div>
+                <div class="modal-footer border-secondary"><button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-sm btn-info text-dark fw-semibold">Save Subcourse</button></div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Edit Topic Modal -->
+    <div class="modal fade" id="editTopicModal" tabindex="-1" aria-hidden="true">
+        <div class="modal-dialog">
+            <form method="post" action="{% url 'admin_panel_courses' %}" class="modal-content bg-dark text-white border border-secondary">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="edit_topic">
+                <input type="hidden" name="topic_id" id="et_id">
+                <div class="modal-header border-secondary"><h5 class="modal-title fw-bold">Edit Topic</h5><button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button></div>
+                <div class="modal-body d-flex flex-column gap-2">
+                    <div><label class="form-label small text-secondary">Topic Title *</label><input type="text" name="topic_title" id="et_title" class="form-control form-control-sm" required></div>
+                    <div><label class="form-label small text-secondary">Order</label><input type="number" name="topic_order" id="et_order" min="1" class="form-control form-control-sm"></div>
+                </div>
+                <div class="modal-footer border-secondary"><button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button><button type="submit" class="btn btn-sm btn-primary">Save Topic</button></div>
+            </form>
+        </div>
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.querySelectorAll('.edit-course-btn').forEach(function(b) {
+    b.addEventListener('click', function() {
+        document.getElementById('ec_id').value = this.dataset.id || '';
+        document.getElementById('ec_title').value = this.dataset.title || '';
+        document.getElementById('ec_duration').value = this.dataset.duration || '';
+        document.getElementById('ec_status').value = this.dataset.status || 'published';
+        document.getElementById('ec_desc').value = this.dataset.desc || '';
+    });
+});
+document.querySelectorAll('.edit-subcourse-btn').forEach(function(b) {
+    b.addEventListener('click', function() {
+        document.getElementById('esc_id').value = this.dataset.id || '';
+        document.getElementById('esc_name').value = this.dataset.name || '';
+        document.getElementById('esc_desc').value = this.dataset.desc || '';
+    });
+});
+document.querySelectorAll('.edit-topic-btn').forEach(function(b) {
+    b.addEventListener('click', function() {
+        document.getElementById('et_id').value = this.dataset.id || '';
+        document.getElementById('et_title').value = this.dataset.title || '';
+        document.getElementById('et_order').value = this.dataset.order || '1';
+    });
+});
+</script>
+{% endblock %}

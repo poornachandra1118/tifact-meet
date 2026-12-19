@@ -1,0 +1,279 @@
+{% extends 'admin_meet/Base.html' %}
+{% load static %}
+
+{% block title %}{{ institute_brand.name|default:"Institute" }} — Subscription Management{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <h1 class="h2 fw-bold text-gradient mb-1">Subscription Management</h1>
+            <p class="text-secondary mb-0">
+                {% if admin_profile.is_free_trial %}
+                    Track your 14-day Free Trial status, activation &amp; expiry dates, and upgrade to a paid plan before your trial ends.
+                {% else %}
+                    Track your active subscription status, activation &amp; expiry dates, manage renewal tickets, or upgrade your plan.
+                {% endif %}
+            </p>
+        </div>
+        <div class="col-md-4 text-md-end mt-2 mt-md-0">
+            <span class="badge px-3 py-2 fs-6 {% if admin_profile.effective_subscription_status == 'active' %}bg-success{% elif admin_profile.effective_subscription_status == 'pending_approval' %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                <i class="bi bi-shield-check me-1"></i>Status: {{ admin_profile.effective_subscription_status_display }}
+            </span>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    {% if pending_free_trial_ticket %}
+        <div class="alert alert-warning d-flex align-items-center justify-content-between flex-wrap gap-2 py-3 px-4 mb-4" role="alert">
+            <div>
+                <i class="bi bi-ticket-perforated-fill me-2"></i>
+                <strong>Free Trial Ticket #{{ pending_free_trial_ticket.ticket_number }} — Pending Approval:</strong>
+                Your 14-day Free Trial activation request was submitted on {{ pending_free_trial_ticket.created_at|date:"M d, Y H:i" }} and is awaiting Super Admin review.
+            </div>
+            <span class="badge bg-warning text-dark border border-dark">Pending Approval</span>
+        </div>
+    {% endif %}
+
+    <!-- Current Subscription Overview -->
+    <div class="glass-card mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h4 class="fw-bold text-white mb-0">
+                    <i class="bi bi-gem text-warning me-2"></i>Current Subscription Details
+                </h4>
+                <span class="text-secondary small">{{ admin_profile.display_institute_name }} (@{{ admin_profile.admin_username }})</span>
+            </div>
+            {% if admin_profile.is_free_trial %}
+                <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-50 px-3 py-2">
+                    <i class="bi bi-gift-fill me-1"></i>Free Trial (14 Days Full Access)
+                </span>
+            {% else %}
+                <span class="badge bg-primary px-3 py-2">{{ plan_info.name }}</span>
+            {% endif %}
+        </div>
+
+        <div class="row g-3">
+            <div class="col-sm-6 col-xl-3">
+                <div class="p-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25 h-100">
+                    <span class="text-secondary small d-block">Current Plan</span>
+                    <strong class="text-white fs-5 d-block mt-1">{{ plan_info.name }}</strong>
+                    <span class="text-info small">
+                        {% if admin_profile.is_free_trial %}₹0 (Free Trial — 14 Days){% else %}₹{{ admin_profile.subscription_price }} • {{ plan_info.duration_label }}{% endif %}
+                    </span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="p-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25 h-100">
+                    <span class="text-secondary small d-block">Subscription Status</span>
+                    <strong class="fs-5 d-block mt-1 {% if admin_profile.effective_subscription_status == 'active' %}text-success{% elif admin_profile.effective_subscription_status == 'pending_approval' %}text-warning{% else %}text-danger{% endif %}">
+                        {{ admin_profile.effective_subscription_status_display }}
+                    </strong>
+                    <span class="text-secondary small">Auto-deactivates institute on expiry</span>
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="p-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25 h-100">
+                    <span class="text-secondary small d-block">Activation / Approval Date</span>
+                    <strong class="text-white fs-5 d-block mt-1">
+                        {{ admin_profile.subscription_start_date|date:"M d, Y"|default:"Not Set" }}
+                    </strong>
+                    {% if admin_profile.trial_approved_at %}
+                        <span class="text-success small">Trial Approved: {{ admin_profile.trial_approved_at|date:"M d, Y H:i" }}</span>
+                    {% else %}
+                        <span class="text-secondary small">Verified by Super Admin</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-sm-6 col-xl-3">
+                <div class="p-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25 h-100">
+                    <span class="text-secondary small d-block">Expiry Date</span>
+                    <strong class="text-warning fs-5 d-block mt-1">
+                        {{ admin_profile.subscription_end_date|date:"M d, Y"|default:"Not Set" }}
+                    </strong>
+                    <span class="small {% if admin_profile.is_subscription_expired %}text-danger{% else %}text-success{% endif %}">
+                        {% if admin_profile.is_subscription_expired %}
+                            Expired — Renewal Required
+                        {% else %}
+                            {{ days_left }} of {{ total_days }} day(s) remaining
+                        {% endif %}
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-3">
+            <div class="d-flex justify-content-between small text-secondary mb-1">
+                <span>Subscription Validity Progress</span>
+                <span>{{ days_left }} day(s) left</span>
+            </div>
+            <div class="progress bg-dark" style="height: 8px;">
+                <div class="progress-bar {% if admin_profile.is_free_trial %}bg-success{% else %}bg-primary{% endif %}"
+                     role="progressbar"
+                     style="width: {{ validity_progress_pct }}%;"
+                     aria-valuenow="{{ validity_progress_pct }}" aria-valuemin="0" aria-valuemax="100"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Subscription Plans Grid: Free Trial (only if eligible) + 3 Paid Plans -->
+    <div class="mb-3">
+        <h4 class="fw-bold text-white mb-1"><i class="bi bi-grid-1x2-fill text-info me-2"></i>Available Subscription Plans</h4>
+        <p class="text-secondary small mb-0">
+            {% if show_free_trial_card %}
+                Choose the one-time <strong>14-Day Free Trial Subscription</strong> (available before a paid plan) or any paid plan below to raise an activation ticket for Super Admin approval.
+            {% elif admin_profile.is_free_trial %}
+                Your one-time <strong>14-Day Free Trial</strong> is active. Choose a paid subscription plan below to upgrade and continue uninterrupted after your trial ends.
+            {% else %}
+                Choose a paid subscription plan below to extend or upgrade your institute's subscription. <span class="text-info">(Free Trial is one-time only before a paid subscription.)</span>
+            {% endif %}
+        </p>
+    </div>
+
+    <div class="row g-4 mb-4">
+        {% if show_free_trial_card %}
+        <!-- Free Trial Subscription Card (One-time, before any paid plan) -->
+        <div class="col-md-6 col-xl-3">
+            <div class="glass-card h-100 d-flex flex-column justify-content-between p-4 position-relative"
+                 style="border: 2px solid rgba(16, 185, 129, 0.7); box-shadow: 0 0 28px rgba(16, 185, 129, 0.22); background: rgba(16, 185, 129, 0.06);">
+                <div>
+                    <div class="d-flex justify-content-between align-items-center mb-2 gap-1 flex-wrap">
+                        <span class="badge bg-success"><i class="bi {{ free_trial_plan.badge_icon|default:'bi-gift-fill' }} me-1"></i>{{ free_trial_plan.badge_text }}</span>
+                        <span class="text-success small fw-semibold">{{ free_trial_plan.duration_label }}</span>
+                    </div>
+                    <h4 class="fw-bold text-white mb-1">{{ free_trial_plan.title }}</h4>
+                    <div class="my-3">
+                        <span class="display-6 fw-bold text-success">{{ free_trial_plan.formatted_price }}</span>
+                        <span class="text-secondary small">{{ free_trial_plan.billing_period_label }}</span>
+                    </div>
+                    <ul class="list-unstyled text-secondary small mb-4 d-flex flex-column gap-2">
+                        {% for feat in free_trial_plan.features %}
+                        <li><i class="bi bi-check-circle-fill text-success me-2"></i>{{ feat }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+
+                {% if pending_free_trial_ticket %}
+                    <button type="button" class="btn btn-outline-warning w-100" disabled>
+                        <i class="bi bi-hourglass-split me-1"></i>Pending Approval (#{{ pending_free_trial_ticket.ticket_number }})
+                    </button>
+                {% else %}
+                    <form method="post" action="{% url 'admin_panel_request_subscription_ticket' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="requested_plan" value="free_trial">
+                        <button type="submit" class="btn btn-success w-100 fw-semibold">
+                            <i class="bi bi-ticket-perforated-fill me-1"></i>Free Trial Subscription
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- Regular Paid Plans -->
+        {% for plan in paid_plans %}
+            <div class="{% if show_free_trial_card %}col-md-6 col-xl-3{% else %}col-md-4{% endif %}">
+                <div class="glass-card h-100 d-flex flex-column justify-content-between p-4"
+                     {% if admin_profile.subscription_plan == plan.code %}
+                         style="border: 1.5px solid rgba(139, 92, 246, 0.7);"
+                     {% endif %}>
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-2 gap-1 flex-wrap">
+                            {% if admin_profile.subscription_plan == plan.code %}
+                                <span class="badge bg-primary">Current Plan</span>
+                            {% else %}
+                                <span class="badge bg-secondary">{{ plan.badge_text }}</span>
+                            {% endif %}
+                            <span class="text-info small">{{ plan.duration_label }}</span>
+                        </div>
+                        <h4 class="fw-bold text-white mb-1">{{ plan.title }}</h4>
+                        <div class="my-3">
+                            <span class="display-6 fw-bold text-gradient">{{ plan.formatted_price }}</span>
+                            <span class="text-secondary small">{{ plan.billing_period_label }}</span>
+                        </div>
+                        <ul class="list-unstyled text-secondary small mb-4 d-flex flex-column gap-2">
+                            {% for feat in plan.features %}
+                            <li><i class="bi bi-check-circle-fill text-success me-2"></i>{{ feat }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+
+                    <form method="post" action="{% url 'admin_panel_request_subscription_ticket' %}">
+                        {% csrf_token %}
+                        <input type="hidden" name="requested_plan" value="{{ plan.code }}">
+                        <button type="submit" class="btn {% if plan.code == 'six_month' %}btn-primary{% else %}btn-outline-light{% endif %} w-100">
+                            <i class="bi bi-bag-check me-1"></i>Request {{ plan.name }}
+                        </button>
+                    </form>
+                </div>
+            </div>
+        {% endfor %}
+    </div>
+
+    <!-- Subscription & Free Trial Support Tickets Table -->
+    <div class="glass-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h4 class="fw-bold text-white mb-0"><i class="bi bi-ticket-detailed-fill text-info me-2"></i>Subscription Support Tickets</h4>
+                <span class="text-secondary small">All activation tickets generated for Super Admin review.</span>
+            </div>
+            <span class="badge bg-secondary">{{ tickets|length }} Ticket(s)</span>
+        </div>
+
+        {% if tickets %}
+            <div class="table-responsive">
+                <table class="table table-dark table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Ticket #</th>
+                            <th>Requested Plan</th>
+                            <th>Status</th>
+                            <th>Submitted On</th>
+                            <th>Approved / Processed</th>
+                            <th>Notes</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for t in tickets %}
+                            <tr>
+                                <td><code class="text-info fw-bold">{{ t.ticket_number|default:"TKT" }}</code></td>
+                                <td>
+                                    {% if t.is_free_trial %}
+                                        <span class="badge bg-success">Free Trial — ₹0 (14 Days)</span>
+                                    {% else %}
+                                        <span class="badge bg-primary">{{ t.get_requested_plan_display }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if t.status == 'approved' %}
+                                        <span class="badge bg-success">Active / Approved</span>
+                                    {% elif t.status == 'rejected' %}
+                                        <span class="badge bg-danger">Rejected</span>
+                                    {% else %}
+                                        <span class="badge bg-warning text-dark">Pending Approval</span>
+                                    {% endif %}
+                                </td>
+                                <td class="small text-secondary">{{ t.created_at|date:"M d, Y H:i" }}</td>
+                                <td class="small text-secondary">{{ t.processed_at|date:"M d, Y H:i"|default:"Awaiting Super Admin" }}</td>
+                                <td class="small text-secondary">{{ t.message|default:"—" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-secondary small mb-0 text-center py-3">
+                No support tickets raised yet. Select any subscription plan above to raise an upgrade or renewal ticket for Super Admin approval.
+            </p>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}

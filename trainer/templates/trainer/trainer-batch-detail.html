@@ -1,0 +1,735 @@
+{% extends 'trainer/Base.html' %}
+{% load static %}
+
+{% block title %}{{ batch.batch_title }} — Batch Records | Trainer Portal{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <a href="{% url 'trainer_dashboard' %}" class="text-secondary text-decoration-none small mb-2 d-inline-block">
+                <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+            </a>
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                <h1 class="h2 fw-bold text-white mb-0">{{ batch.batch_title }}</h1>
+                <span class="badge bg-primary">{{ batch.course.course_title }}</span>
+                {% if batch.branch %}
+                    <span class="badge bg-info text-dark"><i class="bi bi-diagram-3-fill me-1"></i>{{ batch.branch.branch_name }}</span>
+                {% endif %}
+                {% if batch.batch_status == 'completed' %}
+                    <span class="badge bg-secondary"><i class="bi bi-lock-fill me-1"></i>Completed &bull; Read-Only</span>
+                {% elif not batch.is_active %}
+                    <span class="badge bg-danger"><i class="bi bi-pause-circle-fill me-1"></i>Deactivated</span>
+                {% elif batch.batch_status == 'on_going' %}
+                    <span class="badge bg-success">On Going</span>
+                {% else %}
+                    <span class="badge bg-info text-dark">{{ batch.get_batch_status_display }}</span>
+                {% endif %}
+            </div>
+            {% if not batch.is_active and batch.deactivation_reason %}
+                <div class="alert alert-warning py-1 px-3 small mt-2 mb-0 d-inline-block">
+                    <i class="bi bi-chat-left-text me-1"></i><strong>Deactivation Reason:</strong> {{ batch.deactivation_reason }}
+                </div>
+            {% endif %}
+            <p class="text-secondary small mb-0 mt-1">
+                Trainer: <strong class="text-white">{{ batch.trainer.trainer_full_name }}</strong>
+                {% if batch.batch_timing %} &bull; <span class="text-info"><i class="bi bi-clock me-1"></i>{{ batch.batch_timing }}</span>{% endif %}
+                {% if batch.batch_descriptions %} &bull; {{ batch.batch_descriptions }}{% endif %}
+            </p>
+        </div>
+        <div class="col-md-4 text-md-end mt-3 mt-md-0 d-flex justify-content-md-end gap-2 flex-wrap">
+            {% if batch.batch_status != 'completed' and batch.is_active %}
+                <a href="{% url 'trainer_examination' %}?batch_id={{ batch.batch_id }}" class="btn btn-outline-info btn-sm">
+                    <i class="bi bi-ui-checks-grid me-1"></i>Examinations
+                </a>
+            {% endif %}
+            <a href="{% url 'trainer_students' %}" class="btn btn-primary btn-sm">
+                <i class="bi bi-people-fill me-1"></i>My Students
+            </a>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Batch KPI Metrics Strip (same 5-card structure as Branch Batch Detail) -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Students Allocated</span>
+                <span class="fs-3 fw-bold text-primary">{{ metrics.enrolled_count }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Sessions Completed</span>
+                <span class="fs-3 fw-bold text-white">{{ metrics.completed_count }}</span>
+                {% if metrics.planned_sessions > 0 %}
+                    <span class="text-secondary small">/ {{ metrics.planned_sessions }} ({{ metrics.progress_pct }}%)</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Avg Duration / Session</span>
+                <span class="fs-3 fw-bold text-warning">{{ metrics.avg_duration_min }}m</span>
+                <span class="text-secondary small d-block">Total: {{ metrics.total_duration_label }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Approx. End Date</span>
+                {% if metrics.approx_end_date %}
+                    <span class="fs-5 fw-bold text-info d-block mt-1">{{ metrics.approx_end_date|date:"M d, Y" }}</span>
+                {% else %}
+                    <span class="fs-5 fw-bold text-secondary d-block mt-1">Not Set</span>
+                {% endif %}
+                <span class="text-secondary small">{{ metrics.approx_end_note }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Avg Attendance Rate</span>
+                <span class="fs-3 fw-bold text-success">{{ metrics.avg_attendance_rate }}%</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="row g-4">
+        <!-- Full-Width Subcourses & Completed Topics Progress Card -->
+        <div class="col-12">
+            <div class="glass-card border-info" style="border-left:4px solid #38bdf8 !important">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h4 class="fw-bold mb-0"><i class="bi bi-layers-fill text-info me-2"></i>Batch Subcourses &amp; Completed Topics</h4>
+                        <span class="text-secondary small">
+                            {{ curriculum.completed_subcourses_count }} of {{ curriculum.total_subcourses }} subcourse(s) completed &bull; {{ curriculum.total_activated_topics }} topic(s) activated
+                        </span>
+                    </div>
+                    {% if batch.batch_status != 'completed' and batch.is_active %}
+                        <a href="{% url 'trainer_examination' %}?batch_id={{ batch.batch_id }}" class="btn btn-sm btn-outline-info">
+                            <i class="bi bi-ui-checks-grid me-1"></i>Activate Topics
+                        </a>
+                    {% endif %}
+                </div>
+
+                {% if curriculum.subcourse_items %}
+                    <div class="row g-3 scroll-panel-sm">
+                        {% for sc in curriculum.subcourse_items %}
+                            <div class="col-md-6 col-xl-4">
+                                <div class="p-3 rounded h-100" style="background:rgba(255,255,255,.03);border:1px solid {% if sc.is_completed %}rgba(16,185,129,.45){% else %}rgba(255,255,255,.1){% endif %};">
+                                    <div class="d-flex justify-content-between align-items-center mb-2">
+                                        <strong class="text-white">{{ sc.subcourse.name }}</strong>
+                                        {% if sc.is_completed %}
+                                            <span class="badge bg-success"><i class="bi bi-check-circle-fill me-1"></i>Completed</span>
+                                        {% else %}
+                                            <span class="badge bg-primary">{{ sc.activated_count }}/{{ sc.total_topics }} Topics</span>
+                                        {% endif %}
+                                    </div>
+                                    <div class="progress mb-2" style="height:6px;background:rgba(255,255,255,.1)">
+                                        <div class="progress-bar {% if sc.is_completed %}bg-success{% else %}bg-info{% endif %}" style="width:{{ sc.progress_pct }}%"></div>
+                                    </div>
+                                    {% if sc.activated_topics %}
+                                        <div class="small text-secondary mb-1">Completed Topics:</div>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            {% for act in sc.activated_topics %}
+                                                <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25" style="font-size:.68rem">
+                                                    <i class="bi bi-check2 me-1"></i>{{ act.topic.title }}
+                                                </span>
+                                            {% endfor %}
+                                        </div>
+                                    {% else %}
+                                        <span class="text-secondary small">No topics activated yet.</span>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No subcourses mapped to this batch yet.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Left Column: Live Session Controls, Sessions History, Student-Wise Attendance, Assignments, Logs -->
+        <div class="col-lg-8">
+            {% if batch.batch_status != 'completed' and batch.is_active or active_session %}
+                <!-- Conduct Live Session -->
+                <div class="glass-card mb-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h4 class="fw-bold mb-0"><i class="bi bi-camera-video-fill text-primary me-2"></i>Conduct Live Session</h4>
+                        {% if batch.batch_status != 'completed' and batch.is_active %}
+                            <button class="btn btn-sm btn-secondary" data-bs-toggle="modal" data-bs-target="#scheduleSessionModal">
+                                <i class="bi bi-calendar-plus me-1"></i>Schedule Later
+                            </button>
+                        {% endif %}
+                    </div>
+
+                    {% if active_session %}
+                        <div class="bg-success bg-opacity-10 border border-success rounded p-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div>
+                                <span class="badge bg-success mb-1"><span class="pulsing-dot me-1"></span>LIVE NOW</span>
+                                <strong class="text-white d-block">{{ active_session.session_title }}</strong>
+                                <span class="text-secondary small">Meeting ID: <code class="text-info">{{ active_session.meeting_id }}</code></span>
+                            </div>
+                            <div class="d-flex gap-2">
+                                <a href="{% url 'trainer_meet_room' active_session.meeting_id %}" class="btn btn-sm btn-primary">
+                                    <i class="bi bi-box-arrow-in-right me-1"></i>Enter Room
+                                </a>
+                                <form method="post" action="{% url 'trainer_end_session' active_session.class_id %}" onsubmit="return confirm('End this live session?');">
+                                    {% csrf_token %}
+                                    <button type="submit" class="btn btn-sm btn-danger">End Class</button>
+                                </form>
+                            </div>
+                        </div>
+                    {% endif %}
+
+                    {% if batch.batch_status != 'completed' and batch.is_active %}
+                        <p class="text-secondary small">
+                            {% if batch_slot.has_schedule %}
+                                Allocated Slot: <strong class="text-info">{{ batch_slot.days_label }} &bull; {{ batch_slot.start_time_str }} – {{ batch_slot.end_time_str }}</strong>.
+                            {% else %}
+                                Allocated Slot: <strong class="text-warning">Not configured by institute admin yet</strong>.
+                            {% endif %}
+                            Only students allocated to this batch can request to join.
+                        </p>
+
+                        {% if not batch_slot.can_start and not active_session %}
+                            <div class="alert alert-warning py-2 px-3 small mb-3" role="alert">
+                                <i class="bi bi-lock-fill me-1"></i>
+                                <strong>Launch Locked:</strong> {{ batch_slot.lock_reason }}.
+                            </div>
+                        {% endif %}
+
+                        <form method="post" action="{% url 'trainer_start_session' batch.batch_id %}" class="row g-2">
+                            {% csrf_token %}
+                            <div class="col-md-9">
+                                <input type="text" name="session_title" class="form-control"
+                                       placeholder="e.g. Session 4: Inheritance & Modules"
+                                       value="Live Class: {{ batch.batch_title }}"
+                                       {% if not batch_slot.can_start %}readonly disabled{% endif %} required>
+                            </div>
+                            <div class="col-md-3">
+                                <button type="submit" class="btn {% if batch_slot.can_start %}btn-primary{% else %}btn-secondary{% endif %} w-100"
+                                        {% if not batch_slot.can_start %}disabled title="{{ batch_slot.lock_reason }}"{% endif %}>
+                                    {% if batch_slot.can_start %}
+                                        <i class="bi bi-rocket-takeoff-fill me-1"></i>Launch
+                                    {% else %}
+                                        <i class="bi bi-lock-fill me-1"></i>Locked
+                                    {% endif %}
+                                </button>
+                            </div>
+                        </form>
+
+                        {% if scheduled_sessions %}
+                            <hr class="border-secondary my-3">
+                            <h6 class="text-secondary small text-uppercase mb-2">Scheduled Sessions</h6>
+                            <div class="list-group list-group-flush scroll-panel-sm">
+                                {% for item in scheduled_sessions %}
+                                    <div class="list-group-item bg-transparent text-white border-secondary px-0 d-flex justify-content-between align-items-center">
+                                        <div>
+                                            <strong>{{ item.session.session_title }}</strong>
+                                            <span class="d-block text-secondary small">{{ item.session.scheduled_date|date:"M d, Y" }} &bull; {{ item.session.starting_time|time:"h:i A" }} - {{ item.session.ending_time|time:"h:i A" }}</span>
+                                            {% if not item.slot.can_start %}
+                                                <span class="d-block text-warning small"><i class="bi bi-lock-fill me-1"></i>{{ item.slot.lock_reason }}</span>
+                                            {% endif %}
+                                        </div>
+                                        {% if item.slot.can_start %}
+                                            <form method="post" action="{% url 'trainer_launch_scheduled_session' item.session.class_id %}">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-sm btn-success"><i class="bi bi-play-fill me-1"></i>Start Now</button>
+                                            </form>
+                                        {% else %}
+                                            <button type="button" class="btn btn-sm btn-secondary" disabled title="{{ item.slot.lock_reason }}">
+                                                <i class="bi bi-lock-fill me-1"></i>Locked
+                                            </button>
+                                        {% endif %}
+                                    </div>
+                                {% endfor %}
+                            </div>
+                        {% endif %}
+                    {% endif %}
+                </div>
+            {% endif %}
+
+            <!-- Recent Batch Sessions & Duration Records (matching Branch Batch Detail) -->
+            <div class="glass-card mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h4 class="fw-bold mb-0"><i class="bi bi-camera-video-fill text-warning me-2"></i>Recent Batch Sessions &amp; Duration Records</h4>
+                        <span class="text-secondary small">Exact duration taken per session and attendance counts for {{ batch.batch_title }}.</span>
+                    </div>
+                    <div class="status-filter-bar" data-filter-target="trainer-class-history-body">
+                        <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                        <button type="button" class="filter-pill" data-filter-value="present">Present <span class="pill-count">0</span></button>
+                        <button type="button" class="filter-pill" data-filter-value="future">Future <span class="pill-count">0</span></button>
+                        <button type="button" class="filter-pill" data-filter-value="completed">Completed <span class="pill-count">0</span></button>
+                    </div>
+                </div>
+
+                {% if session_rows %}
+                    <div class="table-scroll">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Session</th>
+                                    <th>Date &amp; Time</th>
+                                    <th>Duration</th>
+                                    <th>Status</th>
+                                    <th>Attendance</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="trainer-class-history-body">
+                                {% for row in session_rows %}
+                                    <tr data-filter-status="{% if row.live_class.status == 'active' %}present{% elif row.live_class.status == 'scheduled' %}future{% else %}completed{% endif %}">
+                                        <td class="fw-semibold text-white">{{ row.live_class.session_title }}</td>
+                                        <td class="small">
+                                            {{ row.live_class.scheduled_date|date:"M d, Y" }}
+                                            <span class="text-secondary d-block">
+                                                {% if row.live_class.actual_start_time %}
+                                                    Actual: {{ row.live_class.actual_start_time|date:"H:i" }}{% if row.live_class.actual_end_time %} – {{ row.live_class.actual_end_time|date:"H:i" }}{% endif %}
+                                                {% else %}
+                                                    Sched: {{ row.live_class.starting_time|time:"H:i" }} – {{ row.live_class.ending_time|time:"H:i" }}
+                                                {% endif %}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <span class="badge bg-info text-dark">{{ row.duration_min }} min</span>
+                                            <span class="text-secondary d-block" style="font-size:.7rem">{% if row.is_actual %}Actual{% else %}Planned{% endif %}</span>
+                                        </td>
+                                        <td>
+                                            {% if row.live_class.status == 'active' %}
+                                                <span class="badge bg-success">Active</span>
+                                            {% elif row.live_class.status == 'completed' %}
+                                                <span class="badge bg-secondary">Completed</span>
+                                            {% elif row.live_class.status == 'scheduled' %}
+                                                <span class="badge bg-primary">Scheduled</span>
+                                            {% else %}
+                                                <span class="badge bg-danger">Cancelled</span>
+                                            {% endif %}
+                                        </td>
+                                        <td class="small">
+                                            <span class="text-success">{{ row.present_count }} P</span> /
+                                            <span class="text-danger">{{ row.absent_count }} A</span>
+                                        </td>
+                                        <td>
+                                            {% if row.live_class.status == 'active' %}
+                                                <a href="{% url 'trainer_meet_room' row.live_class.meeting_id %}" class="btn btn-sm btn-primary py-0 px-2">Enter</a>
+                                            {% elif row.live_class.status == 'scheduled' %}
+                                                <span class="text-info small">{{ row.live_class.starting_time|time:"h:i A" }}</span>
+                                            {% else %}
+                                                <span class="text-secondary small">&mdash;</span>
+                                            {% endif %}
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No sessions scheduled or conducted for this batch yet.</p>
+                {% endif %}
+            </div>
+
+            <!-- Batch Student-Wise Attendance Summary (matching Branch Batch Detail) -->
+            <div class="glass-card mb-4" id="student-attendance-summary">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h4 class="fw-bold mb-0"><i class="bi bi-bar-chart-fill text-success me-2"></i>Student-Wise Attendance Summary</h4>
+                        {% if att_from or att_to %}
+                            <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-25 mt-1" style="font-size:.7rem">
+                                <i class="bi bi-calendar-range me-1"></i>Filtered: {{ att_from|default:"Start" }} &rarr; {{ att_to|default:"Today" }}
+                            </span>
+                        {% endif %}
+                    </div>
+                    <form method="get" action="{% url 'trainer_batch_details' batch.batch_id %}#student-attendance-summary" class="d-flex align-items-center gap-1 flex-wrap">
+                        <input type="date" name="att_from" value="{{ att_from }}" class="form-control form-control-sm bg-dark text-white border-secondary" style="width:auto" title="From Date">
+                        <span class="text-secondary small">to</span>
+                        <input type="date" name="att_to" value="{{ att_to }}" class="form-control form-control-sm bg-dark text-white border-secondary" style="width:auto" title="To Date">
+                        <button type="submit" class="btn btn-sm btn-primary py-1 px-2">Filter</button>
+                        {% if att_from or att_to %}
+                            <a href="{% url 'trainer_batch_details' batch.batch_id %}#student-attendance-summary" class="btn btn-sm btn-outline-secondary py-1 px-2">Reset</a>
+                        {% endif %}
+                    </form>
+                </div>
+                {% if student_attendance_summary %}
+                    <div class="table-scroll table-scroll-sm">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Student</th>
+                                    <th>Sessions Attended</th>
+                                    <th>Total Minutes</th>
+                                    <th>Avg Attendance %</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for item in student_attendance_summary %}
+                                    <tr>
+                                        <td>
+                                            <a href="{% url 'trainer_student_detail' batch.batch_id item.student.student_id %}" class="fw-semibold text-white text-decoration-none d-inline-block">{{ item.student.student_fullname }}</a>
+                                            {% if not item.student.is_active %}<span class="badge bg-danger ms-1" style="font-size:.64rem">Deactivated</span>{% endif %}
+                                            <span class="text-secondary small d-block">@{{ item.student.student_username }}</span>
+                                        </td>
+                                        <td>{{ item.attended }} / {{ item.total_classes }}</td>
+                                        <td>{{ item.total_minutes }} min</td>
+                                        <td style="min-width:150px">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <div class="progress flex-grow-1" style="height:6px;background:rgba(255,255,255,.1)">
+                                                    <div class="progress-bar bg-success" style="width:{{ item.avg_pct }}%"></div>
+                                                </div>
+                                                <span class="small text-white">{{ item.avg_pct }}%</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No student attendance records available for this batch yet.</p>
+                {% endif %}
+            </div>
+
+            <!-- Assignments -->
+            <div class="glass-card mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h4 class="fw-bold mb-0"><i class="bi bi-file-earmark-check-fill text-success me-2"></i>Assignments ({{ assignments|length }})</h4>
+                    {% if batch.batch_status != 'completed' and batch.is_active %}
+                        <button class="btn btn-sm btn-secondary" data-bs-toggle="modal" data-bs-target="#createAssignmentModal">
+                            <i class="bi bi-plus me-1"></i>Create Assignment
+                        </button>
+                    {% endif %}
+                </div>
+
+                {% if assignments %}
+                    <div class="accordion border-0 scroll-panel" id="assignmentsAccordion">
+                        {% for assignment in assignments %}
+                            <div class="accordion-item bg-transparent border-secondary mb-3 rounded overflow-hidden">
+                                <h2 class="accordion-header">
+                                    <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseA{{ forloop.counter }}">
+                                        <div class="d-flex w-100 justify-content-between align-items-center pe-3">
+                                            <div>
+                                                <strong>{{ assignment.assignment_title }}</strong>
+                                                <span class="text-secondary d-block small">
+                                                    Due: {{ assignment.due_date|date:"M d, Y H:i" }} &bull; Max Marks: {{ assignment.total_marks }}
+                                                </span>
+                                            </div>
+                                            <span class="badge bg-secondary">{{ assignment.submissions.count }} Submission(s)</span>
+                                        </div>
+                                    </button>
+                                </h2>
+                                <div id="collapseA{{ forloop.counter }}" class="accordion-collapse collapse" data-bs-parent="#assignmentsAccordion">
+                                    <div class="accordion-body text-white">
+                                        <p class="small text-secondary mb-3">{{ assignment.question }}</p>
+                                        {% if assignment.attachment_file %}
+                                            <a href="{{ assignment.attachment_file.url }}" target="_blank" class="btn btn-outline-info btn-sm mb-3">
+                                                <i class="bi bi-paperclip me-1"></i>View Attachment
+                                            </a>
+                                        {% endif %}
+                                        <h6 class="fw-bold mb-2">Student Submissions</h6>
+                                        {% if assignment.submissions.all %}
+                                            <div class="list-group">
+                                                {% for sub in assignment.submissions.all %}
+                                                    <div class="list-group-item bg-transparent border-secondary p-3 text-white mb-2 rounded">
+                                                        <div class="d-flex justify-content-between align-items-start mb-2">
+                                                            <div>
+                                                                <strong>{{ sub.student.student_fullname }}</strong>
+                                                                <span class="text-secondary small ms-1">(@{{ sub.student.student_username }})</span>
+                                                                <span class="text-secondary small d-block">Submitted: {{ sub.submitted_at|date:"M d, Y H:i" }} &bull; Attempt #{{ sub.attempt_number }}</span>
+                                                                {% if sub.submission_text %}
+                                                                    <p class="small text-light mt-2 mb-1">{{ sub.submission_text }}</p>
+                                                                {% endif %}
+                                                                <div class="mt-2 d-flex gap-2">
+                                                                    {% if sub.task_file %}
+                                                                        <a href="{{ sub.task_file.url }}" target="_blank" class="btn btn-outline-primary py-1 px-2 small" style="font-size:.75rem">
+                                                                            <i class="bi bi-download me-1"></i>Download Work
+                                                                        </a>
+                                                                    {% endif %}
+                                                                    {% if sub.task_github_link %}
+                                                                        <a href="{{ sub.task_github_link }}" target="_blank" class="btn btn-outline-light py-1 px-2 small" style="font-size:.75rem">
+                                                                            <i class="bi bi-github me-1"></i>GitHub Link
+                                                                        </a>
+                                                                    {% endif %}
+                                                                </div>
+                                                            </div>
+                                                            {% if sub.submitted_status == 'evaluated' %}
+                                                                <span class="badge bg-success">Graded: {{ sub.marks_obtained }}/{{ assignment.total_marks }} ({{ sub.grade }})</span>
+                                                            {% else %}
+                                                                <span class="badge bg-warning text-dark">{{ sub.get_submitted_status_display }}</span>
+                                                            {% endif %}
+                                                        </div>
+                                                        <form method="post" action="{% url 'trainer_grade_submission' sub.submission_id %}" class="row g-2 mt-2 bg-dark bg-opacity-25 p-2 rounded">
+                                                            {% csrf_token %}
+                                                            <div class="col-md-3">
+                                                                <input type="number" step="0.5" min="0" max="{{ assignment.total_marks }}" name="marks_obtained"
+                                                                       class="form-control form-control-sm" placeholder="Marks / {{ assignment.total_marks }}"
+                                                                       value="{{ sub.marks_obtained|default:'' }}" required>
+                                                            </div>
+                                                            <div class="col-md-6">
+                                                                <input type="text" name="feedback" class="form-control form-control-sm"
+                                                                       placeholder="Feedback" value="{{ sub.feedback|default:'' }}">
+                                                            </div>
+                                                            <div class="col-md-3">
+                                                                <button type="submit" class="btn btn-sm btn-primary w-100">Save Grade</button>
+                                                            </div>
+                                                        </form>
+                                                    </div>
+                                                {% endfor %}
+                                            </div>
+                                        {% else %}
+                                            <p class="text-secondary small mb-0">No student submissions yet.</p>
+                                        {% endif %}
+                                    </div>
+                                </div>
+                            </div>
+                        {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No assignments created for this batch yet.</p>
+                {% endif %}
+            </div>
+
+            <!-- Batch Student Movement Log (Read-Only) -->
+            <div class="glass-card mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h4 class="fw-bold mb-0"><i class="bi bi-arrow-left-right text-warning me-2"></i>Batch Student Movement Log ({{ batch_transfer_logs|length }})</h4>
+                        <span class="text-secondary small">Audit trail of students moved into or out of {{ batch.batch_title }}.</span>
+                    </div>
+                </div>
+                {% if batch_transfer_logs %}
+                    <div class="table-scroll table-scroll-sm">
+                        <table class="table table-dark table-hover align-middle mb-0 small">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Direction</th>
+                                    <th>Student</th>
+                                    <th>From &rarr; To Batch</th>
+                                    <th>Reason</th>
+                                    <th>Moved By</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for lg in batch_transfer_logs %}
+                                    <tr>
+                                        <td class="text-secondary text-nowrap">{{ lg.moved_at|date:"M d, Y H:i" }}</td>
+                                        <td>
+                                            {% if lg.from_batch_id == batch.batch_id %}
+                                                <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25">Moved Out</span>
+                                            {% else %}
+                                                <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-25">Moved In</span>
+                                            {% endif %}
+                                            {% if lg.move_type == 'post_completion_move' %}
+                                                <span class="d-block text-info" style="font-size:.66rem">After Completion</span>
+                                            {% else %}
+                                                <span class="d-block text-secondary" style="font-size:.66rem">Mid-Batch</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <a href="{% url 'trainer_student_detail' batch.batch_id lg.student_id %}" class="fw-semibold text-white text-decoration-none d-block">{{ lg.student__student_fullname }}</a>
+                                            <span class="text-secondary" style="font-size:.7rem">@{{ lg.student__student_username }}</span>
+                                        </td>
+                                        <td>
+                                            <span class="text-secondary">{{ lg.from_batch_title }}</span>
+                                            <i class="bi bi-arrow-right mx-1 text-info"></i>
+                                            <strong class="text-white">{{ lg.to_batch_title }}</strong>
+                                        </td>
+                                        <td class="text-warning" style="max-width:220px">{{ lg.reason }}</td>
+                                        <td>
+                                            <span class="text-white d-block">{{ lg.moved_by_name|default:"—" }}</span>
+                                            <span class="text-secondary" style="font-size:.68rem">{{ lg.moved_by_role }}</span>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No student batch movements logged for this batch yet.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Right Column: Read-Only Enrolled Students & Dropped Students (No Allocate Form, No Move Button) -->
+        <div class="col-lg-4">
+            <div class="glass-card mb-4">
+                {% if batch.batch_status == 'completed' %}
+                    <div class="alert alert-secondary py-2 px-3 small mb-3">
+                        <i class="bi bi-lock-fill me-1 text-info"></i>This batch is <strong>Completed</strong>. Viewing historical student and session records.
+                    </div>
+                {% endif %}
+
+                <h4 class="fw-bold mb-1">
+                    <i class="bi bi-people-fill text-primary me-2"></i>
+                    {% if batch.batch_status == 'completed' %}
+                        Enrolled Students at Completion ({{ active_enrollments|length }})
+                    {% else %}
+                        Enrolled Students ({{ active_enrollments|length }})
+                    {% endif %}
+                </h4>
+                <p class="text-secondary small mb-3">Click a student's name to view their detailed progress in this batch.</p>
+
+                {% if active_enrollments %}
+                    <ul class="list-group list-group-flush bg-transparent scroll-panel mb-3">
+                        {% for enr in active_enrollments %}
+                            <li class="list-group-item bg-transparent text-white border-secondary px-0 py-2" {% if not enr.student.is_active %}style="opacity:.8"{% endif %}>
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div class="text-truncate">
+                                        <a href="{% url 'trainer_student_detail' batch.batch_id enr.student.student_id %}" class="fw-semibold text-white text-decoration-none d-block text-truncate">{{ enr.student.student_fullname }}</a>
+                                        <span class="text-secondary small d-block text-truncate">@{{ enr.student.student_username }} &bull; {{ enr.student.student_email }}</span>
+                                        {% if not enr.student.is_active %}
+                                            <span class="badge bg-danger mt-1" style="font-size:.66rem"><i class="bi bi-person-x-fill me-1"></i>Deactivated</span>
+                                            {% if batch.batch_status == 'completed' %}
+                                                <span class="badge bg-info text-dark mt-1 ms-1" style="font-size:.64rem">Completed</span>
+                                            {% endif %}
+                                        {% elif batch.batch_status == 'completed' %}
+                                            <span class="badge bg-info text-dark mt-1" style="font-size:.66rem">Completed</span>
+                                            {% if enr.move_log %}
+                                                <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25 mt-1 ms-1" style="font-size:.64rem" title="Reason: {{ enr.move_log.reason }}">Moved &rarr; {{ enr.move_log.to_batch_title }}</span>
+                                            {% endif %}
+                                        {% else %}
+                                            <span class="badge bg-success mt-1" style="font-size:.66rem">Active</span>
+                                        {% endif %}
+                                    </div>
+                                    <a href="{% url 'trainer_student_detail' batch.batch_id enr.student.student_id %}" class="btn btn-sm btn-outline-primary py-0 px-2 flex-shrink-0" title="View Student Details">
+                                        <i class="bi bi-eye-fill"></i>
+                                    </a>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-secondary small mb-0">No students enrolled in this batch yet.</p>
+                {% endif %}
+
+                {% if batch.batch_status != 'completed' and dropped_enrollments %}
+                    <hr class="border-secondary my-3">
+                    <h6 class="text-danger small text-uppercase mb-2">
+                        <i class="bi bi-person-dash-fill me-1"></i>Dropped Students ({{ dropped_enrollments|length }})
+                    </h6>
+                    <ul class="list-group list-group-flush bg-transparent scroll-panel">
+                        {% for enr in dropped_enrollments %}
+                            <li class="list-group-item bg-transparent text-white border-secondary px-0" style="opacity:.85">
+                                <div class="d-flex justify-content-between align-items-start gap-2">
+                                    <div class="text-truncate">
+                                        <a href="{% url 'trainer_student_detail' batch.batch_id enr.student.student_id %}" class="fw-semibold text-light text-decoration-none d-block text-truncate">{{ enr.student.student_fullname }}</a>
+                                        <span class="text-secondary small d-block text-truncate">@{{ enr.student.student_username }}</span>
+                                    </div>
+                                    <span class="badge bg-secondary flex-shrink-0" style="font-size:.66rem">{% if enr.move_log %}Moved Out{% else %}Dropped{% endif %}</span>
+                                </div>
+                                {% if enr.move_log %}
+                                    <div class="small mt-1">
+                                        <span class="text-info d-block" style="font-size:.72rem"><i class="bi bi-arrow-right-circle me-1"></i>Moved to <strong>{{ enr.move_log.to_batch_title }}</strong></span>
+                                        <span class="text-warning d-block" style="font-size:.72rem"><i class="bi bi-chat-left-text me-1"></i>{{ enr.move_log.reason }}</span>
+                                    </div>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    {% if batch.batch_status != 'completed' and batch.is_active %}
+    <!-- Schedule Session Modal -->
+    <div class="modal fade" id="scheduleSessionModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content p-0 border-0">
+                <div class="modal-header border-secondary p-4">
+                    <h5 class="modal-title fw-bold text-white">Schedule Live Session</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'trainer_schedule_session' batch.batch_id %}">
+                    {% csrf_token %}
+                    <div class="modal-body p-4">
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Session Title</label>
+                            <input type="text" name="session_title" class="form-control" placeholder="e.g. Session 5: Django ORM" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Date</label>
+                            <input type="date" name="scheduled_date" class="form-control" required>
+                        </div>
+                        <div class="row">
+                            <div class="col-6 mb-3">
+                                <label class="form-label text-secondary small">Start Time</label>
+                                <input type="time" name="starting_time" class="form-control" required>
+                            </div>
+                            <div class="col-6 mb-3">
+                                <label class="form-label text-secondary small">End Time</label>
+                                <input type="time" name="ending_time" class="form-control" required>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Description (Optional)</label>
+                            <textarea name="session_description" class="form-control" rows="2"></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary p-4">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Schedule Session</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Create Assignment Modal -->
+    <div class="modal fade" id="createAssignmentModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content p-0 border-0">
+                <div class="modal-header border-secondary p-4">
+                    <h5 class="modal-title fw-bold text-white">Create New Assignment</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'trainer_create_assignment' batch.batch_id %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <div class="modal-body p-4">
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Assignment Title</label>
+                            <input type="text" name="assignment_title" class="form-control" placeholder="e.g. Write a prime number function" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Instruction Details</label>
+                            <textarea name="question" class="form-control" rows="4" placeholder="Detail submission instructions..." required></textarea>
+                        </div>
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label text-secondary small">Total Marks</label>
+                                <input type="number" name="total_marks" class="form-control" value="100" min="1" required>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label class="form-label text-secondary small">Due Date &amp; Time</label>
+                                <input type="datetime-local" name="due_date" class="form-control" required>
+                            </div>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Attachment File (Optional)</label>
+                            <input type="file" name="attachment_file" class="form-control form-control-sm">
+                        </div>
+                        <div class="form-check">
+                            <input class="form-check-input" type="checkbox" name="allow_resubmission" id="allowResub" checked>
+                            <label class="form-check-label text-secondary small" for="allowResub">Allow student resubmissions</label>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary p-4">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">Create Assignment</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</main>
+{% endblock %}

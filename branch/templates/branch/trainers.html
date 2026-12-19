@@ -1,0 +1,78 @@
+{% extends 'branch/base_branch.html' %}
+{% load static %}
+
+{% block title %}Trainers | {{ branch.branch_name }}{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-3">
+        <div>
+            <h1 class="h2 fw-bold text-gradient mb-1"><i class="bi bi-easel2-fill me-2"></i>{{ branch.branch_name }} — Trainers &amp; Availability</h1>
+            <p class="text-secondary mb-0">View trainers assigned to {{ branch.branch_name }}, ongoing/completed batches, online training sessions, and free slots.</p>
+        </div>
+        <a href="{% url 'branch_batches' %}" class="btn btn-sm btn-primary"><i class="bi bi-plus-circle me-1"></i>Allocate Trainer to Batch</a>
+    </div>
+
+    <div class="glass-card mb-4">
+        <form method="get" class="row g-2 align-items-center mb-3">
+            <div class="col-md-6">
+                <input type="text" name="q" value="{{ search_q }}" class="form-control form-control-sm" placeholder="Search trainer name, @username, email, qualification...">
+            </div>
+            <div class="col-md-6 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary">Search</button>
+                <a href="{% url 'branch_trainers' %}" class="btn btn-sm btn-outline-secondary">Reset</a>
+            </div>
+        </form>
+
+        {% if trainer_items %}
+        <div class="table-scroll">
+            <table class="table table-dark table-hover align-middle mb-0 small">
+                <thead>
+                    <tr>
+                        <th>Trainer</th>
+                        <th>Skills &amp; Experience</th>
+                        <th>Batches (Ongoing / Done)</th>
+                        <th>Online Training Sessions</th>
+                        <th>Available Free Slots</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in trainer_items %}
+                    <tr>
+                        <td>
+                            <a href="{% url 'branch_trainer_detail' item.trainer.trainer_id %}" class="fw-bold text-white text-decoration-none d-block">{{ item.trainer.trainer_full_name }}</a>
+                            <span class="text-secondary">@{{ item.trainer.trainer_username }} &bull; {{ item.trainer.trainer_email }}</span>
+                        </td>
+                        <td>
+                            <span class="text-white d-block">{{ item.trainer.trainer_skills|join:', '|default:'—' }}</span>
+                            <span class="text-secondary">{{ item.trainer.trainer_qualification|default:"" }} {% if item.trainer.trainer_experience %}({{ item.trainer.trainer_experience }} yrs){% endif %}</span>
+                        </td>
+                        <td>
+                            <span class="badge bg-success">{{ item.trainer.ongoing_batches }} Ongoing</span>
+                            <span class="badge bg-secondary">{{ item.trainer.completed_batches }} Completed</span>
+                        </td>
+                        <td>
+                            <span class="badge bg-info text-dark"><i class="bi bi-camera-video me-1"></i>{{ item.trainer.online_sessions }} Live Class(es)</span>
+                        </td>
+                        <td>
+                            {% for slot in item.free_slots %}
+                            <span class="badge bg-dark border border-success text-success me-1 mb-1" style="font-size:.68rem">{{ slot }}</span>
+                            {% empty %}
+                            <span class="badge bg-warning text-dark">Fully Booked</span>
+                            {% endfor %}
+                        </td>
+                        <td>
+                            <a href="{% url 'branch_trainer_detail' item.trainer.trainer_id %}" class="btn btn-sm btn-outline-info py-0 px-2">Details</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-secondary small mb-0">No trainers are assigned to {{ branch.branch_name }} yet. Ask your Institute Admin to allocate trainers to this branch.</p>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}

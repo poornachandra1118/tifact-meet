@@ -1,0 +1,113 @@
+{% extends 'branch/base_branch.html' %}
+{% load static %}
+
+{% block title %}Training Records | {{ branch.branch_name }}{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="mb-4">
+        <h1 class="h2 fw-bold text-gradient mb-1"><i class="bi bi-journal-check me-2"></i>{{ branch.branch_name }} — Training Records</h1>
+        <p class="text-secondary mb-0">Trainer delivery metrics, ongoing vs completed batches, and online live training session history.</p>
+    </div>
+
+    <!-- Trainer Training Summary -->
+    <div class="glass-card mb-4">
+        <h5 class="fw-bold mb-3"><i class="bi bi-easel2-fill text-primary me-2"></i>Trainer Delivery Summary</h5>
+        {% if trainer_records %}
+        <div class="table-scroll">
+            <table class="table table-dark table-sm align-middle mb-0 small">
+                <thead><tr><th>Trainer</th><th>Ongoing Batches</th><th>Completed Batches</th><th>Sessions Conducted</th><th>Total Scheduled</th></tr></thead>
+                <tbody>
+                    {% for tr in trainer_records %}
+                    <tr>
+                        <td><a href="{% url 'branch_trainer_detail' tr.trainer_id %}" class="text-white fw-semibold text-decoration-none">{{ tr.trainer_full_name }}</a> <span class="text-secondary">@{{ tr.trainer_username }}</span></td>
+                        <td><span class="badge bg-success">{{ tr.ongoing_batches }}</span></td>
+                        <td><span class="badge bg-secondary">{{ tr.completed_batches }}</span></td>
+                        <td><span class="badge bg-info text-dark">{{ tr.sessions_conducted }}</span></td>
+                        <td>{{ tr.total_scheduled }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-secondary small mb-0">No branch trainers recorded yet.</p>
+        {% endif %}
+    </div>
+
+    <!-- Ongoing vs Completed Batches -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-play-circle-fill text-success me-2"></i>Ongoing Batches ({{ ongoing_batches|length }})</h5>
+                {% if ongoing_batches %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead><tr><th>Batch</th><th>Trainer</th><th>Students</th></tr></thead>
+                        <tbody>
+                            {% for b in ongoing_batches %}
+                            <tr>
+                                <td><a href="{% url 'branch_batch_detail' b.batch_id %}" class="text-white fw-semibold text-decoration-none">{{ b.batch_title }}</a><span class="text-secondary d-block">{{ b.course__course_title }}</span></td>
+                                <td>{{ b.trainer__trainer_full_name }}</td>
+                                <td><span class="badge bg-primary">{{ b.total_strength }}</span></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No ongoing batches.</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-check-circle-fill text-info me-2"></i>Completed Batches ({{ completed_batches|length }})</h5>
+                {% if completed_batches %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-sm align-middle mb-0 small">
+                        <thead><tr><th>Batch</th><th>Trainer</th><th>Students</th></tr></thead>
+                        <tbody>
+                            {% for b in completed_batches %}
+                            <tr>
+                                <td><a href="{% url 'branch_batch_detail' b.batch_id %}" class="text-white fw-semibold text-decoration-none">{{ b.batch_title }}</a><span class="text-secondary d-block">{{ b.course__course_title }}</span></td>
+                                <td>{{ b.trainer__trainer_full_name }}</td>
+                                <td><span class="badge bg-secondary">{{ b.total_strength }}</span></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <p class="text-secondary small mb-0">No completed batches yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent Sessions Log -->
+    <div class="glass-card">
+        <h5 class="fw-bold mb-3"><i class="bi bi-camera-video-fill text-warning me-2"></i>Recent Online Training Sessions</h5>
+        {% if recent_sessions %}
+        <div class="table-scroll">
+            <table class="table table-dark table-sm align-middle mb-0 small">
+                <thead><tr><th>Session</th><th>Batch</th><th>Trainer</th><th>Date &amp; Time</th><th>Status</th></tr></thead>
+                <tbody>
+                    {% for s in recent_sessions %}
+                    <tr>
+                        <td class="text-white fw-semibold">{{ s.session_title }}</td>
+                        <td><a href="{% url 'branch_batch_detail' s.batch__batch_id %}" class="text-info text-decoration-none">{{ s.batch__batch_title }}</a></td>
+                        <td>{{ s.created_by__trainer_full_name }}</td>
+                        <td>{{ s.scheduled_date|date:"M d, Y" }} &bull; {{ s.starting_time|time:"h:i A" }}</td>
+                        <td><span class="badge bg-secondary">{{ s.status|title }}</span></td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-secondary small mb-0">No sessions conducted yet.</p>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}

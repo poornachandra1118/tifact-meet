@@ -1,0 +1,12 @@
+{% extends "trainer/Base.html" %}
+{% load static %}
+
+{% block title %}{% if institute_brand.name %}{{ institute_brand.name }} — {% endif %}AI Assistance{% endblock %}
+
+{% block main %}
+    {% include "admin_meet/partials/ai_chat_workspace.html" %}
+{% endblock %}
+
+{% block extra_js %}
+    <script src="{% static 'js/ai_assistant.js' %}?v=20261207"></script>
+{% endblock %}

@@ -1,0 +1,187 @@
+{% extends 'admin_meet/Base.html' %}
+{% load static %}
+
+{% block title %}Institute Branding | {{ institute_brand.name|default:"Institute" }} Admin Panel{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <h1 class="h2 fw-bold text-gradient">Institute Name &amp; Logo Settings</h1>
+            <p class="text-secondary mb-0">
+                Customize your Institute Name and upload your Logo. Your branding automatically appears in your Admin Panel
+                and in every Trainer and Student dashboard under your institute.
+            </p>
+        </div>
+        <div class="col-md-4 text-md-end mt-2 mt-md-0">
+            <a href="{% url 'admin_panel_dashboard' %}" class="btn btn-sm btn-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+            </a>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <div class="row g-4">
+        <!-- Edit Branding Form -->
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-palette-fill text-primary me-2"></i>Update Institute Branding</h5>
+                <form method="post" action="{% url 'admin_panel_branding' %}" enctype="multipart/form-data">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="save">
+
+                    <div class="mb-3">
+                        <label for="institute_name" class="form-label text-secondary small">Institute Name *</label>
+                        <input type="text" id="institute_name" name="institute_name" class="form-control"
+                               value="{{ admin_profile.institute_name|default:admin_profile.admin_fullname }}"
+                               placeholder="e.g. Tifact Academy, Apex Institute of Tech" required>
+                        <div class="form-text text-secondary">
+                            Displayed as: <strong class="text-white"><span id="preview-name-inline">{{ institute_brand.name|default:"Institute" }}</span> Admin Panel</strong>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label for="institute_logo" class="form-label text-secondary small">Institute Logo (PNG, JPG, WEBP, GIF — max 5 MB)</label>
+                        <input type="file" id="institute_logo" name="institute_logo" class="form-control"
+                               accept=".png,.jpg,.jpeg,.webp,.gif,image/*">
+                    </div>
+
+                    <div class="d-flex gap-2 align-items-center mt-4">
+                        <button type="submit" class="btn btn-primary px-4">
+                            <i class="bi bi-check2-circle me-1"></i>Save Institute Branding
+                        </button>
+                    </div>
+                </form>
+
+                {% if institute_brand.logo_url %}
+                    <hr class="border-secondary my-4">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div class="d-flex align-items-center gap-3">
+                            <img src="{{ institute_brand.logo_url }}" alt="{{ institute_brand.name }} Logo" class="institute-logo-lg">
+                            <div>
+                                <strong class="text-white d-block small">Current Uploaded Logo</strong>
+                                <span class="text-secondary" style="font-size:.75rem">Shown on Admin, Trainer &amp; Student dashboards</span>
+                            </div>
+                        </div>
+                        <form method="post" action="{% url 'admin_panel_branding' %}" onsubmit="return confirm('Remove current institute logo?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="action" value="remove_logo">
+                            <button type="submit" class="btn btn-sm btn-outline-danger">
+                                <i class="bi bi-trash me-1"></i>Remove Logo
+                            </button>
+                        </form>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Live Multi-Panel Preview -->
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-eye-fill text-info me-2"></i>Live Preview Across Your Panels</h5>
+
+                <div class="d-flex flex-column gap-3">
+                    <!-- Admin Panel Preview -->
+                    <div class="p-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-50">
+                        <span class="badge mb-2" style="background:rgba(139,92,246,.35);color:#e9d5ff">Admin Panel Header</span>
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="institute-logo-lg d-flex align-items-center justify-content-center" id="preview-logo-wrap-admin">
+                                {% if institute_brand.logo_url %}
+                                    <img src="{{ institute_brand.logo_url }}" alt="Logo" class="w-100 h-100 object-fit-contain" id="preview-logo-admin">
+                                {% else %}
+                                    <i class="bi bi-building fs-4 text-primary" id="preview-logo-fallback-admin"></i>
+                                {% endif %}
+                            </div>
+                            <div>
+                                <div class="fw-bold text-gradient fs-5"><span class="preview-inst-name">{{ institute_brand.name|default:"Institute" }}</span> Admin Panel</div>
+                                <small class="text-secondary">Admin Sidebar &amp; Dashboard</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Trainer Dashboard Preview -->
+                    <div class="p-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-50">
+                        <span class="badge bg-primary mb-2">Trainer Dashboard</span>
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="institute-logo-lg d-flex align-items-center justify-content-center" id="preview-logo-wrap-trainer">
+                                {% if institute_brand.logo_url %}
+                                    <img src="{{ institute_brand.logo_url }}" alt="Logo" class="w-100 h-100 object-fit-contain" id="preview-logo-trainer">
+                                {% else %}
+                                    <i class="bi bi-building fs-4 text-primary" id="preview-logo-fallback-trainer"></i>
+                                {% endif %}
+                            </div>
+                            <div>
+                                <div class="fw-bold text-white"><span class="preview-inst-name">{{ institute_brand.name|default:"Institute" }}</span> — Trainer Dashboard</div>
+                                <small class="text-secondary">Visible to all trainers allocated under your institute</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Student Dashboard Preview -->
+                    <div class="p-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-50">
+                        <span class="badge bg-success mb-2">Student Dashboard</span>
+                        <div class="d-flex align-items-center gap-3">
+                            <div class="institute-logo-lg d-flex align-items-center justify-content-center" id="preview-logo-wrap-student">
+                                {% if institute_brand.logo_url %}
+                                    <img src="{{ institute_brand.logo_url }}" alt="Logo" class="w-100 h-100 object-fit-contain" id="preview-logo-student">
+                                {% else %}
+                                    <i class="bi bi-building fs-4 text-success" id="preview-logo-fallback-student"></i>
+                                {% endif %}
+                            </div>
+                            <div>
+                                <div class="fw-bold text-white"><span class="preview-inst-name">{{ institute_brand.name|default:"Institute" }}</span> — Student Dashboard</div>
+                                <small class="text-secondary">Visible to all students registered under your institute</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var nameInput = document.getElementById('institute_name');
+    var logoInput = document.getElementById('institute_logo');
+
+    if (nameInput) {
+        nameInput.addEventListener('input', function () {
+            var val = nameInput.value.trim() || 'Institute';
+            var inlineEl = document.getElementById('preview-name-inline');
+            if (inlineEl) inlineEl.textContent = val;
+            document.querySelectorAll('.preview-inst-name').forEach(function (el) {
+                el.textContent = val;
+            });
+        });
+    }
+
+    if (logoInput) {
+        logoInput.addEventListener('change', function () {
+            var file = logoInput.files && logoInput.files[0];
+            if (!file) return;
+            var reader = new FileReader();
+            reader.onload = function (e) {
+                ['admin', 'trainer', 'student'].forEach(function (role) {
+                    var wrap = document.getElementById('preview-logo-wrap-' + role);
+                    if (wrap) {
+                        wrap.innerHTML = '<img src="' + e.target.result + '" alt="Logo Preview" class="w-100 h-100 object-fit-contain">';
+                    }
+                });
+            };
+            reader.readAsDataURL(file);
+        });
+    }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,240 @@
+{% extends 'admin_meet/superadmin-base.html' %}
+{% load static %}
+
+{% block title %}Deactivated Subscriptions & Reactivation Requests | Super Admin{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <h1 class="h2 fw-bold text-gradient">Deactivated Subscriptions &amp; Reactivation Requests</h1>
+            <p class="text-secondary mb-0">
+                Completed/expired subscriptions are automatically deactivated along with all Trainers &amp; Students under each Admin.
+                Approve reactivation requests or renew plans below to reactivate the Admin and all their users.
+            </p>
+        </div>
+        <div class="col-md-4 text-md-end mt-2 mt-md-0">
+            <a href="{% url 'superadmin_dashboard' %}" class="btn btn-sm btn-secondary">
+                <i class="bi bi-arrow-left me-1"></i>Back to Admins Overview
+            </a>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- KPI Strip -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-md-4">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Deactivated Subscriptions</span>
+                <span class="fs-3 fw-bold text-danger">{{ deactivated_count }}</span>
+                <span class="text-secondary small d-block">Admin, Trainers &amp; Students locked</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-md-4">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Pending Reactivation Requests</span>
+                <span class="fs-3 fw-bold text-warning">{{ pending_reactivation_count }}</span>
+                <span class="text-secondary small d-block">Raised by deactivated Institute Admins</span>
+            </div>
+        </div>
+        <div class="col-sm-12 col-md-4">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Cascade Activation Rule</span>
+                <strong class="text-success small d-block mt-1"><i class="bi bi-shield-check me-1"></i>Automatic Sync</strong>
+                <span class="text-secondary small d-block">Activating an Admin automatically activates all their Trainers &amp; Students.</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Section 1: Reactivation Requests Raised by Deactivated Admins -->
+    <div class="glass-card mb-4 border-warning" style="border-left:4px solid var(--warning) !important">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h4 class="fw-bold mb-0"><i class="bi bi-arrow-clockwise text-warning me-2"></i>Subscription Reactivation Requests ({{ reactivations_list|length }})</h4>
+                <span class="text-secondary small">Requests submitted by deactivated Institute Admins to activate their existing subscription plan.</span>
+            </div>
+            <div class="btn-group btn-group-sm">
+                <a href="?status=all" class="btn {% if status_filter == 'all' %}btn-primary{% else %}btn-secondary{% endif %}">All</a>
+                <a href="?status=pending" class="btn {% if status_filter == 'pending' %}btn-primary{% else %}btn-secondary{% endif %}">Pending</a>
+                <a href="?status=approved" class="btn {% if status_filter == 'approved' %}btn-primary{% else %}btn-secondary{% endif %}">Approved</a>
+                <a href="?status=rejected" class="btn {% if status_filter == 'rejected' %}btn-primary{% else %}btn-secondary{% endif %}">Rejected</a>
+            </div>
+        </div>
+
+        {% if reactivations_list %}
+            <div class="table-scroll">
+                <table class="table table-dark table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Institute Admin</th>
+                            <th>Current Expiry</th>
+                            <th>Requested Plan</th>
+                            <th>Note &amp; Contact</th>
+                            <th>Status</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for req in reactivations_list %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'superadmin_admin_detail' req.admin_profile.admin_id %}" class="fw-bold text-white text-decoration-none d-block">
+                                        {{ req.admin_profile.admin_fullname }}
+                                    </a>
+                                    {% if req.ticket_number %}
+                                        <code class="text-info d-block" style="font-size:.75rem">Ticket #{{ req.ticket_number }}</code>
+                                    {% endif %}
+                                    <span class="text-secondary small">@{{ req.admin_profile.admin_username }} • {{ req.admin_profile.admin_email }}</span>
+                                    <span class="text-secondary d-block" style="font-size:.75rem">Requested: {{ req.created_at|date:"M d, Y H:i" }}</span>
+                                </td>
+                                <td class="small">
+                                    <strong class="text-white d-block">{{ req.admin_profile.subscription_end_date|date:"M d, Y"|default:"Not Set" }}</strong>
+                                    <span class="badge {% if req.admin_profile.effective_subscription_status == 'active' %}bg-success{% elif req.admin_profile.effective_subscription_status == 'pending_approval' %}bg-warning text-dark{% else %}bg-danger{% endif %}">
+                                        {{ req.admin_profile.effective_subscription_status_display }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if req.is_free_trial %}
+                                        <span class="badge bg-success"><i class="bi bi-gift-fill me-1"></i>{{ req.get_requested_plan_display }}</span>
+                                        <span class="text-success small d-block">14 Days Free Trial</span>
+                                    {% else %}
+                                        <span class="badge bg-primary">{{ req.get_requested_plan_display }}</span>
+                                        <span class="text-info small d-block">₹{{ req.plan_price }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="small" style="max-width:220px">
+                                    {% if req.mobile %}<span class="text-white d-block">{{ req.mobile }}</span>{% endif %}
+                                    <span class="text-secondary">{{ req.message|default:"Requested existing subscription reactivation" }}</span>
+                                </td>
+                                <td>
+                                    {% if req.status == 'approved' %}
+                                        <span class="badge bg-success">Approved</span>
+                                    {% elif req.status == 'rejected' %}
+                                        <span class="badge bg-danger">Rejected</span>
+                                    {% else %}
+                                        <span class="badge bg-warning text-dark">Pending Approval</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if req.status == 'pending' %}
+                                        <div class="d-flex flex-column gap-1">
+                                            <form method="post" action="{% url 'superadmin_approve_reactivation' req.reactivation_id %}" class="d-flex gap-1 align-items-center">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="next" value="superadmin_deactivated_subscriptions">
+                                                <select name="requested_plan" class="form-select form-select-sm" style="min-width:135px">
+                                                    <option value="monthly" {% if req.requested_plan == 'monthly' or req.requested_plan == 'free_trial' %}selected{% endif %}>Monthly ₹1,999</option>
+                                                    <option value="six_month" {% if req.requested_plan == 'six_month' %}selected{% endif %}>6 Mo ₹5,999</option>
+                                                    <option value="yearly" {% if req.requested_plan == 'yearly' %}selected{% endif %}>Yearly ₹11,999</option>
+                                                </select>
+                                                <button type="submit" class="btn btn-sm btn-success text-nowrap">
+                                                    <i class="bi bi-check-circle-fill me-1"></i>Activate
+                                                </button>
+                                            </form>
+                                            <form method="post" action="{% url 'superadmin_reject_reactivation' req.reactivation_id %}" onsubmit="return confirm('Reject this reactivation request?');">
+                                                {% csrf_token %}
+                                                <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2 w-100">Reject</button>
+                                            </form>
+                                        </div>
+                                    {% else %}
+                                        <a href="{% url 'superadmin_admin_detail' req.admin_profile.admin_id %}" class="btn btn-sm btn-outline-info py-1 px-2">View Admin</a>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-secondary small mb-0 text-center py-3">No reactivation requests found for this filter.</p>
+        {% endif %}
+    </div>
+
+    <!-- Section 2: All Deactivated Subscriptions List -->
+    <div class="glass-card border-danger" style="border-left:4px solid var(--danger) !important">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h4 class="fw-bold mb-0"><i class="bi bi-slash-circle-fill text-danger me-2"></i>Deactivated Subscriptions List ({{ deactivated_rows|length }})</h4>
+                <span class="text-secondary small">All Institute Admins currently deactivated (`is_active = False`). Their Trainers &amp; Students are locked until activated.</span>
+            </div>
+        </div>
+
+        {% if deactivated_rows %}
+            <div class="table-scroll table-scroll-lg">
+                <table class="table table-dark table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Institute Admin</th>
+                            <th>Last Plan</th>
+                            <th>Subscription End Date</th>
+                            <th>Deactivated Users</th>
+                            <th>Reactivation Request</th>
+                            <th>Renew &amp; Activate</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in deactivated_rows %}
+                            <tr>
+                                <td>
+                                    <a href="{% url 'superadmin_admin_detail' row.admin.admin_id %}" class="fw-bold text-white text-decoration-none d-block">
+                                        {{ row.admin.admin_fullname }}
+                                    </a>
+                                    <span class="text-secondary small">@{{ row.admin.admin_username }} • {{ row.admin.admin_email }}</span>
+                                    {% if row.admin.admin_mobile %}<span class="text-secondary small d-block">{{ row.admin.admin_mobile }}</span>{% endif %}
+                                </td>
+                                <td>
+                                    <span class="badge bg-secondary">{{ row.plan_info.name }}</span>
+                                    <span class="text-white small d-block">₹{{ row.admin.subscription_price }}</span>
+                                </td>
+                                <td>
+                                    <strong class="text-white d-block">{{ row.admin.subscription_end_date|date:"M d, Y"|default:"Not Set" }}</strong>
+                                    {% if row.is_expired %}
+                                        <span class="badge bg-danger">Subscription Completed</span>
+                                    {% else %}
+                                        <span class="badge bg-danger">Deactivated</span>
+                                    {% endif %}
+                                </td>
+                                <td class="small">
+                                    <span class="badge bg-danger bg-opacity-75 d-inline-block mb-1">{{ row.trainers_count }} Trainer(s) Deactivated</span><br>
+                                    <span class="badge bg-danger bg-opacity-75">{{ row.students_count }} Student(s) Deactivated</span>
+                                </td>
+                                <td>
+                                    {% if row.has_pending_reactivation %}
+                                        <span class="badge bg-warning text-dark"><i class="bi bi-bell-fill me-1"></i>Pending Request</span>
+                                    {% else %}
+                                        <span class="text-secondary small">None raised yet</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <form method="post" action="{% url 'superadmin_update_subscription' row.admin.admin_id %}" class="d-flex gap-1 align-items-center">
+                                        {% csrf_token %}
+                                        <input type="hidden" name="action" value="renew">
+                                        <input type="hidden" name="next" value="superadmin_deactivated_subscriptions">
+                                        <select name="subscription_plan" class="form-select form-select-sm" style="min-width:135px">
+                                            {% for plan in paid_plans %}
+                                            <option value="{{ plan.code }}" {% if row.admin.subscription_plan == plan.code %}selected{% elif row.admin.subscription_plan == 'free_trial' and forloop.first %}selected{% endif %}>{{ plan.title }} {{ plan.formatted_price }}</option>
+                                            {% endfor %}
+                                        </select>
+                                        <button type="submit" class="btn btn-sm btn-success text-nowrap">
+                                            <i class="bi bi-play-circle-fill me-1"></i>Activate
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-success small mb-0 text-center py-4"><i class="bi bi-check-circle-fill me-1"></i>All Institute Admin subscriptions are currently active.</p>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}

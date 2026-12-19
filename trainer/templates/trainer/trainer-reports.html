@@ -1,0 +1,446 @@
+{% extends 'trainer/Base.html' %}
+{% load static %}
+
+{% block title %}Reports & Analytics | Academy LMS{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4">
+        <div class="col-12">
+            <h1 class="h2 fw-bold text-gradient">Reports &amp; Analytics</h1>
+            <p class="text-secondary mb-0">Insights, student attendance metrics, and batch-wise summaries.</p>
+        </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                    <h4 class="fw-bold mb-0"><i class="bi bi-bar-chart-fill text-primary me-2"></i>Attendance Rates by Batch</h4>
+                    <div class="d-flex flex-wrap gap-1" id="chartStatusFilterBar">
+                        <button type="button" class="filter-pill active" data-chart-status="all">All <span class="pill-count" id="chartCntAll">0</span></button>
+                        <button type="button" class="filter-pill" data-chart-status="active">Active <span class="pill-count" id="chartCntActive">0</span></button>
+                        <button type="button" class="filter-pill" data-chart-status="completed">Completed <span class="pill-count" id="chartCntCompleted">0</span></button>
+                        <button type="button" class="filter-pill" data-chart-status="deactivated">Deactivated <span class="pill-count" id="chartCntDeactivated">0</span></button>
+                    </div>
+                </div>
+                <div class="row g-2 align-items-center mb-3">
+                    <div class="col-sm-8">
+                        <select id="chartBatchSelect" class="form-select form-select-sm bg-dark text-white border-secondary">
+                            <option value="">All Matching Batches</option>
+                        </select>
+                    </div>
+                    <div class="col-sm-4 d-flex justify-content-sm-end align-items-center gap-2">
+                        <span class="text-secondary small text-nowrap" id="chartShowingLabel"></span>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="chartFilterResetBtn" disabled>Clear</button>
+                    </div>
+                </div>
+                <!-- Horizontal Scroll Container when number of batches increases -->
+                <div id="attendanceChartScrollWrap" style="overflow-x:auto;overflow-y:hidden;width:100%;padding-bottom:6px;">
+                    <div id="attendanceChartInner" style="position:relative;height:255px;min-width:100%;">
+                        <canvas id="attendanceChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <h4 class="fw-bold mb-3"><i class="bi bi-award-fill text-warning me-2"></i>Top Student Engagement</h4>
+                <p class="text-secondary small">Students ranked by total learning duration in live classes.</p>
+                {% if student_engagement %}
+                    <div class="table-responsive" style="max-height:310px;overflow-y:auto">
+                        <table class="table table-dark table-hover mb-0">
+                            <thead><tr><th>Student</th><th>Classes Attended</th><th>Total Learning Time</th></tr></thead>
+                            <tbody>
+                                {% for row in student_engagement %}
+                                    <tr>
+                                        <td><strong>{{ row.student__student_fullname }}</strong> <span class="text-secondary small">(@{{ row.student__student_username }})</span></td>
+                                        <td>{{ row.classes_attended }} class(es)</td>
+                                        <td><span class="badge bg-primary">{{ row.total_minutes|default:0 }} minute(s)</span></td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No attendance data recorded yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
+            <div class="glass-card">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h4 class="fw-bold mb-0"><i class="bi bi-file-earmark-bar-graph-fill text-success me-2"></i>Detailed Batch Summaries</h4>
+                        <span class="text-secondary small">Filter by Active, Deactivated, or Completed batches and select a specific batch.</span>
+                    </div>
+                    <div class="d-flex flex-wrap gap-1" id="summaryStatusFilterBar">
+                        <button type="button" class="filter-pill active" data-summary-status="all">All <span class="pill-count" id="sumCntAll">0</span></button>
+                        <button type="button" class="filter-pill" data-summary-status="active">Active Batches <span class="pill-count" id="sumCntActive">0</span></button>
+                        <button type="button" class="filter-pill" data-summary-status="deactivated">Deactivated Batches <span class="pill-count" id="sumCntDeactivated">0</span></button>
+                        <button type="button" class="filter-pill" data-summary-status="completed">Completed Batches <span class="pill-count" id="sumCntCompleted">0</span></button>
+                    </div>
+                </div>
+
+                {% if batch_summaries %}
+                    <div class="row g-2 align-items-center mb-3">
+                        <div class="col-md-5">
+                            <select id="summaryBatchSelect" class="form-select form-select-sm bg-dark text-white border-secondary">
+                                <option value="">All Matching Batches</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
+                            <div class="input-group input-group-sm">
+                                <span class="input-group-text bg-dark border-secondary text-secondary"><i class="bi bi-search"></i></span>
+                                <input type="text" id="summaryBatchSearch" class="form-control form-control-sm" placeholder="Search batch name or timing...">
+                            </div>
+                        </div>
+                        <div class="col-md-3 d-flex justify-content-md-end align-items-center gap-2">
+                            <span class="text-secondary small text-nowrap" id="summaryMatchCount"></span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" id="summaryFilterResetBtn" disabled>Clear</button>
+                        </div>
+                    </div>
+
+                    <div class="table-scroll">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Batch Name</th>
+                                    <th>Status</th>
+                                    <th>Classes Completed</th>
+                                    <th>Enrolled Students</th>
+                                    <th>Average Attendance Rate</th>
+                                </tr>
+                            </thead>
+                            <tbody id="detailedBatchSummariesBody">
+                                {% for item in batch_summaries %}
+                                    <tr class="summary-batch-row"
+                                        data-batch-id="{{ item.batch.batch_id }}"
+                                        data-batch-title="{{ item.batch.batch_title }}"
+                                        data-status="{{ item.status_category }}"
+                                        data-search="{{ item.batch.batch_title|lower }} {{ item.timing_display|lower }} {{ item.status_category }}">
+                                        <td>
+                                            <a href="{% url 'trainer_batch_details' item.batch.batch_id %}" class="fw-bold text-white text-decoration-none d-block">{{ item.batch.batch_title }}</a>
+                                            {% if item.timing_display %}
+                                                <span class="text-info small"><i class="bi bi-clock me-1"></i>{{ item.timing_display }}</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            {% if item.status_category == 'completed' %}
+                                                <span class="badge bg-secondary"><i class="bi bi-check-circle-fill me-1"></i>Completed</span>
+                                            {% elif item.status_category == 'deactivated' %}
+                                                <span class="badge bg-danger"><i class="bi bi-pause-circle-fill me-1"></i>Deactivated</span>
+                                                {% if item.batch.deactivation_reason %}
+                                                    <small class="text-warning d-block" style="font-size:.68rem;max-width:180px" title="{{ item.batch.deactivation_reason }}">{{ item.batch.deactivation_reason|truncatechars:45 }}</small>
+                                                {% endif %}
+                                            {% elif item.batch.batch_status == 'started_soon' %}
+                                                <span class="badge bg-info text-dark">Active &bull; Started Soon</span>
+                                            {% else %}
+                                                <span class="badge bg-success">Active &bull; On Going</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ item.completed_count }} session(s)</td>
+                                        <td>{{ item.enrolled_count }} student(s)</td>
+                                        <td style="min-width:180px">
+                                            <div class="d-flex align-items-center gap-2">
+                                                <div class="progress flex-grow-1" style="height:6px;background-color:rgba(255,255,255,.1)">
+                                                    <div class="progress-bar bg-success" style="width:{{ item.avg_rate }}%"></div>
+                                                </div>
+                                                <span class="fw-semibold">{{ item.avg_rate }}%</span>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    <p id="summaryNoMatchMsg" class="text-secondary small text-center py-3 mb-0 d-none">No batches match the selected filter.</p>
+                {% else %}
+                    <p class="text-secondary small mb-0">No batches found yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}
+
+{% block extra_js %}
+{{ chart_data|json_script:"attendance-chart-data" }}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    var dataEl = document.getElementById('attendance-chart-data');
+    if (!dataEl) return;
+    var parsed = JSON.parse(dataEl.textContent || '{}');
+    var allItems = parsed.items || [];
+
+    // Helper: count by status
+    function countByStatus(items) {
+        var c = { all: items.length, active: 0, completed: 0, deactivated: 0 };
+        items.forEach(function (it) {
+            if (c[it.status] !== undefined) c[it.status]++;
+        });
+        return c;
+    }
+
+    var counts = countByStatus(allItems);
+
+    // =========================================================
+    //  1. ATTENDANCE RATES BY BATCH (Scrollable Chart + Filters)
+    // =========================================================
+    var canvas = document.getElementById('attendanceChart');
+    var scrollWrap = document.getElementById('attendanceChartScrollWrap');
+    var innerWrap = document.getElementById('attendanceChartInner');
+    var chartBatchSelect = document.getElementById('chartBatchSelect');
+    var chartShowingLabel = document.getElementById('chartShowingLabel');
+    var chartResetBtn = document.getElementById('chartFilterResetBtn');
+    var chartStatusBtns = document.querySelectorAll('#chartStatusFilterBar [data-chart-status]');
+
+    if (document.getElementById('chartCntAll')) document.getElementById('chartCntAll').textContent = counts.all;
+    if (document.getElementById('chartCntActive')) document.getElementById('chartCntActive').textContent = counts.active;
+    if (document.getElementById('chartCntCompleted')) document.getElementById('chartCntCompleted').textContent = counts.completed;
+    if (document.getElementById('chartCntDeactivated')) document.getElementById('chartCntDeactivated').textContent = counts.deactivated;
+
+    var chartStatus = 'all';
+    var chartSelectedBatchId = '';
+    var attendanceChartInstance = null;
+
+    function populateChartBatchDropdown() {
+        if (!chartBatchSelect) return;
+        var matching = allItems.filter(function (it) {
+            return chartStatus === 'all' || it.status === chartStatus;
+        });
+        var prev = chartSelectedBatchId;
+        chartBatchSelect.innerHTML = '';
+        var allOpt = document.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = matching.length
+            ? ('All Matching Batches (' + matching.length + ')')
+            : 'No batches in this category';
+        chartBatchSelect.appendChild(allOpt);
+
+        var stillExists = false;
+        matching.forEach(function (it) {
+            var opt = document.createElement('option');
+            opt.value = it.batch_id;
+            var tag = it.status === 'completed' ? 'Completed' : (it.status === 'deactivated' ? 'Deactivated' : 'Active');
+            opt.textContent = it.title + ' [' + tag + ' — ' + it.avg_rate + '%]';
+            if (it.batch_id === prev) {
+                opt.selected = true;
+                stillExists = true;
+            }
+            chartBatchSelect.appendChild(opt);
+        });
+        if (!stillExists) {
+            chartSelectedBatchId = '';
+            chartBatchSelect.value = '';
+        }
+    }
+
+    function renderAttendanceChart() {
+        if (!canvas) return;
+        var filtered = allItems.filter(function (it) {
+            if (chartStatus !== 'all' && it.status !== chartStatus) return false;
+            if (chartSelectedBatchId && it.batch_id !== chartSelectedBatchId) return false;
+            return true;
+        });
+
+        // Dynamically size chart width so horizontal scrollbar activates when batches increase
+        if (innerWrap && scrollWrap) {
+            var minBarWidth = 105;
+            var desiredWidth = filtered.length * minBarWidth;
+            var containerWidth = scrollWrap.clientWidth || 440;
+            if (filtered.length > 4 && desiredWidth > containerWidth) {
+                innerWrap.style.width = desiredWidth + 'px';
+            } else {
+                innerWrap.style.width = '100%';
+            }
+        }
+
+        if (chartShowingLabel) {
+            chartShowingLabel.textContent = filtered.length + ' batch' + (filtered.length === 1 ? '' : 'es');
+        }
+        if (chartResetBtn) {
+            chartResetBtn.disabled = (chartStatus === 'all' && !chartSelectedBatchId);
+        }
+
+        var labels = filtered.length ? filtered.map(function (it) { return it.title; }) : ['No Matching Batches'];
+        var values = filtered.length ? filtered.map(function (it) { return it.avg_rate; }) : [0];
+        var bgColors = filtered.length ? filtered.map(function (it) {
+            if (it.status === 'completed') return 'rgba(56, 189, 248, 0.45)';
+            if (it.status === 'deactivated') return 'rgba(239, 68, 68, 0.45)';
+            return 'rgba(37, 99, 235, 0.45)';
+        }) : ['rgba(100, 116, 139, 0.3)'];
+        var borderColors = filtered.length ? filtered.map(function (it) {
+            if (it.status === 'completed') return 'rgba(56, 189, 248, 1)';
+            if (it.status === 'deactivated') return 'rgba(239, 68, 68, 1)';
+            return 'rgba(37, 99, 235, 1)';
+        }) : ['rgba(100, 116, 139, 0.7)'];
+
+        if (attendanceChartInstance) {
+            attendanceChartInstance.destroy();
+        }
+        if (typeof Chart !== 'undefined') {
+            attendanceChartInstance = new Chart(canvas.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Avg. Attendance Rate (%)',
+                        data: values,
+                        backgroundColor: bgColors,
+                        borderColor: borderColors,
+                        borderWidth: 2,
+                        borderRadius: 8,
+                        maxBarThickness: 56
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, max: 100, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#9ca3af' } },
+                        x: { grid: { display: false }, ticks: { color: '#9ca3af', autoSkip: false, maxRotation: 25, minRotation: 0 } }
+                    }
+                }
+            });
+        }
+    }
+
+    chartStatusBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            chartStatus = this.dataset.chartStatus || 'all';
+            chartStatusBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+            populateChartBatchDropdown();
+            renderAttendanceChart();
+        });
+    });
+    if (chartBatchSelect) {
+        chartBatchSelect.addEventListener('change', function () {
+            chartSelectedBatchId = this.value || '';
+            renderAttendanceChart();
+        });
+    }
+    if (chartResetBtn) {
+        chartResetBtn.addEventListener('click', function () {
+            chartStatus = 'all';
+            chartSelectedBatchId = '';
+            chartStatusBtns.forEach(function (b) { b.classList.toggle('active', b.dataset.chartStatus === 'all'); });
+            populateChartBatchDropdown();
+            renderAttendanceChart();
+        });
+    }
+    populateChartBatchDropdown();
+    renderAttendanceChart();
+
+    // =========================================================
+    //  2. DETAILED BATCH SUMMARIES (Active/Deactivated/Completed + Specific Batch)
+    // =========================================================
+    var summaryRows = document.querySelectorAll('#detailedBatchSummariesBody .summary-batch-row');
+    var summaryStatusBtns = document.querySelectorAll('#summaryStatusFilterBar [data-summary-status]');
+    var summaryBatchSelect = document.getElementById('summaryBatchSelect');
+    var summarySearchInp = document.getElementById('summaryBatchSearch');
+    var summaryMatchCount = document.getElementById('summaryMatchCount');
+    var summaryResetBtn = document.getElementById('summaryFilterResetBtn');
+    var summaryNoMatchMsg = document.getElementById('summaryNoMatchMsg');
+
+    if (document.getElementById('sumCntAll')) document.getElementById('sumCntAll').textContent = counts.all;
+    if (document.getElementById('sumCntActive')) document.getElementById('sumCntActive').textContent = counts.active;
+    if (document.getElementById('sumCntDeactivated')) document.getElementById('sumCntDeactivated').textContent = counts.deactivated;
+    if (document.getElementById('sumCntCompleted')) document.getElementById('sumCntCompleted').textContent = counts.completed;
+
+    var summaryStatus = 'all';
+    var summarySelectedBatchId = '';
+
+    function populateSummaryBatchDropdown() {
+        if (!summaryBatchSelect) return;
+        var matching = allItems.filter(function (it) {
+            return summaryStatus === 'all' || it.status === summaryStatus;
+        });
+        var prev = summarySelectedBatchId;
+        summaryBatchSelect.innerHTML = '';
+        var allOpt = document.createElement('option');
+        allOpt.value = '';
+        allOpt.textContent = matching.length
+            ? ('Select Specific Batch — All (' + matching.length + ')')
+            : 'No batches in this category';
+        summaryBatchSelect.appendChild(allOpt);
+
+        var stillExists = false;
+        matching.forEach(function (it) {
+            var opt = document.createElement('option');
+            opt.value = it.batch_id;
+            var tag = it.status === 'completed' ? 'Completed' : (it.status === 'deactivated' ? 'Deactivated' : 'Active');
+            opt.textContent = it.title + ' [' + tag + ']';
+            if (it.batch_id === prev) {
+                opt.selected = true;
+                stillExists = true;
+            }
+            summaryBatchSelect.appendChild(opt);
+        });
+        if (!stillExists) {
+            summarySelectedBatchId = '';
+            summaryBatchSelect.value = '';
+        }
+    }
+
+    function applySummaryFilters() {
+        var q = (summarySearchInp ? summarySearchInp.value : '').trim().toLowerCase();
+        var visible = 0;
+        summaryRows.forEach(function (row) {
+            var st = row.dataset.status || '';
+            var bid = row.dataset.batchId || '';
+            var hay = row.dataset.search || '';
+            var ok = (summaryStatus === 'all' || st === summaryStatus)
+                && (!summarySelectedBatchId || bid === summarySelectedBatchId)
+                && (!q || hay.includes(q));
+            row.style.display = ok ? '' : 'none';
+            if (ok) visible++;
+        });
+        if (summaryMatchCount) {
+            summaryMatchCount.textContent = visible + ' of ' + summaryRows.length + ' batch(es)';
+        }
+        if (summaryNoMatchMsg) {
+            summaryNoMatchMsg.classList.toggle('d-none', visible > 0 || summaryRows.length === 0);
+        }
+        if (summaryResetBtn) {
+            summaryResetBtn.disabled = (summaryStatus === 'all' && !summarySelectedBatchId && !q);
+        }
+    }
+
+    summaryStatusBtns.forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            summaryStatus = this.dataset.summaryStatus || 'all';
+            summaryStatusBtns.forEach(function (b) { b.classList.toggle('active', b === btn); });
+            populateSummaryBatchDropdown();
+            applySummaryFilters();
+        });
+    });
+    if (summaryBatchSelect) {
+        summaryBatchSelect.addEventListener('change', function () {
+            summarySelectedBatchId = this.value || '';
+            applySummaryFilters();
+        });
+    }
+    if (summarySearchInp) {
+        summarySearchInp.addEventListener('input', applySummaryFilters);
+    }
+    if (summaryResetBtn) {
+        summaryResetBtn.addEventListener('click', function () {
+            summaryStatus = 'all';
+            summarySelectedBatchId = '';
+            if (summarySearchInp) summarySearchInp.value = '';
+            summaryStatusBtns.forEach(function (b) { b.classList.toggle('active', b.dataset.summaryStatus === 'all'); });
+            populateSummaryBatchDropdown();
+            applySummaryFilters();
+        });
+    }
+    populateSummaryBatchDropdown();
+    applySummaryFilters();
+});
+</script>
+{% endblock %}

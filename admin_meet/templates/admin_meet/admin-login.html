@@ -1,0 +1,376 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Institute Admin Login | Academy LMS</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261219a" />
+</head>
+<body class="d-flex align-items-center justify-content-center min-vh-100 py-4">
+    <div class="container" style="max-width: {% if deactivated_admin %}1160px{% else %}460px{% endif %};">
+        <div class="mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <a href="{% url 'portal_home' %}" class="text-secondary text-decoration-none small">
+                <i class="bi bi-arrow-left me-1"></i>Back to Portal &amp; Subscription Plans
+            </a>
+            {% if deactivated_admin %}
+                <a href="{% url 'admin_panel_login' %}" class="text-info text-decoration-none small">
+                    <i class="bi bi-box-arrow-in-right me-1"></i>Back to Admin Login Form
+                </a>
+            {% endif %}
+        </div>
+
+        {% if deactivated_admin %}
+            <!-- Unsubscribed / Deactivated Admin Subscription Plans Screen -->
+            <div class="glass-card p-4 p-md-5">
+                <div class="d-flex align-items-center justify-content-between flex-wrap gap-3 mb-4 pb-3 border-bottom border-secondary border-opacity-25">
+                    <div class="d-flex align-items-center gap-3">
+                        {% if deactivated_admin.institute_logo %}
+                            <img src="{{ deactivated_admin.institute_logo.url }}" alt="{{ deactivated_admin.display_institute_name }} Logo" class="institute-logo-lg">
+                        {% else %}
+                            <div class="d-inline-flex align-items-center justify-content-center rounded-circle"
+                                 style="width:56px;height:56px;background:rgba(239,68,68,.16);border:1px solid rgba(239,68,68,.45);">
+                                <i class="bi bi-slash-circle fs-3 text-danger"></i>
+                            </div>
+                        {% endif %}
+                        <div>
+                            <div class="d-flex align-items-center gap-2 flex-wrap">
+                                <h2 class="h4 fw-bold text-white mb-0">{{ deactivated_admin.display_institute_name }}</h2>
+                                <span class="badge bg-danger">Status: {{ deactivated_admin.effective_subscription_status_display }}</span>
+                            </div>
+                            <p class="text-secondary small mb-0">
+                                @{{ deactivated_admin.admin_username }} • {{ deactivated_admin.admin_email }}
+                                {% if deactivated_admin.subscription_end_date %}
+                                    • Ended {{ deactivated_admin.subscription_end_date|date:"M d, Y" }}
+                                {% endif %}
+                            </p>
+                        </div>
+                    </div>
+                    <span class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-50 px-3 py-2">
+                        <i class="bi bi-star-fill me-1"></i>Previous Plan: {{ deactivated_admin.get_subscription_plan_display }}
+                    </span>
+                </div>
+
+                {% if error %}
+                    <div class="alert alert-danger py-2 px-3 small mb-3" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ error }}
+                    </div>
+                {% endif %}
+
+                {% if existing_pending_reactivation %}
+                    <div class="alert alert-info py-2 px-3 small mb-4" role="alert">
+                        <i class="bi bi-hourglass-split me-1"></i>
+                        <strong>Activation Request Pending:</strong> Your request for
+                        <strong>{{ existing_pending_reactivation.get_requested_plan_display }}</strong> has already been raised to the Super Admin.
+                        Once the Super Admin activates your subscription, you can log in to your Admin Panel. You can still select another plan below to update your request.
+                    </div>
+                {% endif %}
+
+                <div class="text-center mb-4">
+                    <h3 class="h4 fw-bold text-gradient mb-1">
+                        {% if deactivated_admin.is_free_trial %}
+                            Upgrade to a Paid Subscription Plan
+                        {% else %}
+                            Activate Existing Subscription Plan
+                        {% endif %}
+                    </h3>
+                    <p class="text-secondary small mb-0">
+                        {% if deactivated_admin.is_free_trial %}
+                            Your one-time 14-day Free Trial has ended. Select a paid plan below to raise an activation request to the Super Admin and restore access for your institute.
+                        {% else %}
+                            Your previous subscription plan is highlighted below. Click <strong>Activate</strong> on any paid plan to raise an activation request to the Super Admin.
+                        {% endif %}
+                    </p>
+                </div>
+
+                <!-- Paid Subscription Plan Cards with Previous Plan Highlighted -->
+                <div class="row g-4">
+                    {% for plan in plans %}
+                        {% with is_prev=deactivated_admin.subscription_plan %}
+                        <div class="col-md-4">
+                            <div class="glass-card h-100 d-flex flex-column justify-content-between p-4 position-relative"
+                                 {% if plan.code == is_prev %}
+                                     style="border: 2px solid #f59e0b; box-shadow: 0 0 30px rgba(245, 158, 11, 0.3); background: rgba(245, 158, 11, 0.08);"
+                                 {% elif plan.is_free_trial %}
+                                     style="border: 2px solid rgba(16, 185, 129, 0.7); box-shadow: 0 0 24px rgba(16, 185, 129, 0.2); background: rgba(16, 185, 129, 0.06);"
+                                 {% endif %}>
+                                <div>
+                                    <div class="d-flex justify-content-between align-items-center mb-2 gap-1 flex-wrap">
+                                        {% if plan.code == is_prev %}
+                                            <span class="badge bg-warning text-dark fw-semibold">
+                                                <i class="bi bi-star-fill me-1"></i>Previous Subscription
+                                            </span>
+                                        {% elif plan.is_free_trial %}
+                                            <span class="badge bg-success">
+                                                <i class="bi bi-gift-fill me-1"></i>14-Day Free Trial
+                                            </span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">Available Plan</span>
+                                        {% endif %}
+                                        <span class="text-info small">{{ plan.duration_label }}</span>
+                                    </div>
+
+                                    <h4 class="fw-bold text-white mb-1">{{ plan.name }}</h4>
+                                    <div class="my-3">
+                                        <span class="display-6 fw-bold {% if plan.code == is_prev %}text-warning{% elif plan.is_free_trial %}text-success{% else %}text-gradient{% endif %}">₹{{ plan.price }}</span>
+                                        <span class="text-secondary small">/ {{ plan.duration_days }} days</span>
+                                    </div>
+
+                                    <ul class="list-unstyled text-secondary small mb-4 d-flex flex-column gap-2">
+                                        {% if plan.is_free_trial %}
+                                            <li><i class="bi bi-check-circle-fill text-success me-2"></i>All Regular Paid Features for 14 Days</li>
+                                            <li><i class="bi bi-check-circle-fill text-success me-2"></i>Generates Free Trial Support Ticket</li>
+                                            <li><i class="bi bi-check-circle-fill text-success me-2"></i>Active Immediately on Super Admin Approval</li>
+                                        {% else %}
+                                            <li><i class="bi bi-check-circle-fill text-success me-2"></i>Reactivates Admin Panel &amp; Credentials</li>
+                                            <li><i class="bi bi-check-circle-fill text-success me-2"></i>Automatically Reactivates All Trainers &amp; Students</li>
+                                            <li><i class="bi bi-check-circle-fill text-success me-2"></i>Restores All Existing Batches, Courses &amp; Records</li>
+                                        {% endif %}
+                                        {% if plan.code == is_prev and deactivated_admin.subscription_end_date %}
+                                            <li class="text-warning"><i class="bi bi-clock-history me-2"></i>Previously ended on {{ deactivated_admin.subscription_end_date|date:"M d, Y" }}</li>
+                                        {% endif %}
+                                    </ul>
+                                </div>
+
+                                <button type="button"
+                                        class="btn {% if plan.code == is_prev %}btn-warning text-dark fw-bold{% elif plan.is_free_trial %}btn-success fw-semibold{% else %}btn-outline-primary{% endif %} w-100 open-confirm-activate-btn"
+                                        data-plan-code="{{ plan.code }}"
+                                        data-plan-name="{{ plan.name }}"
+                                        data-plan-price="{{ plan.price }}"
+                                        data-plan-days="{{ plan.duration_days }}"
+                                        data-is-prev="{% if plan.code == is_prev %}true{% else %}false{% endif %}">
+                                    {% if plan.code == is_prev %}
+                                        <i class="bi bi-arrow-clockwise me-1"></i>Activate Previous Plan Again
+                                    {% elif plan.is_free_trial %}
+                                        <i class="bi bi-ticket-perforated-fill me-1"></i>Request 14-Day Free Trial
+                                    {% else %}
+                                        <i class="bi bi-lightning-charge-fill me-1"></i>Activate This Plan
+                                    {% endif %}
+                                </button>
+                            </div>
+                        </div>
+                        {% endwith %}
+                    {% endfor %}
+                </div>
+
+                <div class="text-center mt-4 pt-3 border-top border-secondary border-opacity-25 small">
+                    <span class="text-secondary me-2">Already activated by Super Admin?</span>
+                    <a href="{% url 'admin_panel_login' %}" class="btn btn-sm btn-primary">
+                        <i class="bi bi-box-arrow-in-right me-1"></i>Try Signing In Again
+                    </a>
+                </div>
+            </div>
+
+            <!-- "Are you sure you want to activate?" Confirmation Modal -->
+            <div class="modal fade" id="confirmActivateModal" tabindex="-1">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content p-0 border-0">
+                        <div class="modal-header border-secondary p-4">
+                            <div>
+                                <h5 class="modal-title fw-bold text-white mb-0">
+                                    <i class="bi bi-question-circle-fill text-warning me-2"></i>Are you sure you want to activate?
+                                </h5>
+                                <small class="text-secondary">Confirm to automatically raise an activation request to Super Admin</small>
+                            </div>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <form method="post" action="{% url 'admin_request_reactivation' %}">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="admin_panel_login">
+                            <input type="hidden" name="identifier" value="{{ deactivated_admin.admin_username }}">
+                            <input type="hidden" id="confirm-plan-code" name="requested_plan" value="{{ deactivated_admin.subscription_plan }}">
+                            <div class="modal-body p-4">
+                                <div class="p-3 rounded bg-dark bg-opacity-75 border border-warning border-opacity-50 mb-3">
+                                    <div class="small text-secondary mb-1">Institute Account</div>
+                                    <strong class="text-white d-block">{{ deactivated_admin.display_institute_name }} (@{{ deactivated_admin.admin_username }})</strong>
+                                    <hr class="border-secondary my-2">
+                                    <div class="small text-secondary mb-1">Selected Subscription Plan</div>
+                                    <strong id="confirm-plan-summary" class="text-warning fs-6 d-block"></strong>
+                                </div>
+                                <p class="text-secondary small mb-3">
+                                    Are you sure you want to activate this subscription plan? Clicking <strong>Activate</strong> will automatically raise a subscription activation request to the Super Admin. Once activated by Super Admin, you can log in to your Admin Panel.
+                                </p>
+                                <div class="mb-2">
+                                    <label class="form-label text-secondary small mb-1">Contact Mobile</label>
+                                    <input type="text" name="mobile" class="form-control form-control-sm"
+                                           value="{{ deactivated_admin.admin_mobile }}" placeholder="Your mobile number">
+                                </div>
+                                <div class="mb-0">
+                                    <label class="form-label text-secondary small mb-1">Note / Payment Reference (Optional)</label>
+                                    <input type="text" name="message" class="form-control form-control-sm"
+                                           placeholder="e.g. Please reactivate my subscription plan">
+                                </div>
+                            </div>
+                            <div class="modal-footer border-secondary p-4">
+                                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-warning btn-sm fw-bold text-dark px-4">
+                                    <i class="bi bi-check-circle-fill me-1"></i>Yes, Activate
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+        {% else %}
+            <!-- Standard Institute Admin Login Card -->
+            <div class="glass-card p-4 p-md-5">
+                <div class="text-center mb-4">
+                    <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+                         style="width:60px;height:60px;background:rgba(139,92,246,.18);border:1px solid rgba(139,92,246,.4);">
+                        <i class="bi bi-building-gear fs-3" style="color:#a78bfa"></i>
+                    </div>
+                    <h2 class="fw-bold text-gradient mb-1">Institute Admin Login</h2>
+                    <p class="text-secondary small mb-0">Sign in using the credentials issued by Super Admin.</p>
+                </div>
+
+                {% if error %}
+                    <div class="alert alert-danger py-2 px-3 small" role="alert">
+                        <i class="bi bi-exclamation-triangle-fill me-1"></i>{{ error }}
+                    </div>
+                {% endif %}
+
+                {% if messages %}
+                    {% for message in messages %}
+                        <div class="alert alert-{% if message.tags == 'error' %}danger{% elif message.tags == 'success' %}success{% else %}info{% endif %} py-2 px-3 small" role="alert">{{ message }}</div>
+                    {% endfor %}
+                {% endif %}
+
+                <form method="post" action="{% url 'admin_panel_login' %}">
+                    {% csrf_token %}
+                    <div class="mb-3">
+                        <label for="username" class="form-label text-secondary small">Username or Email</label>
+                        <input type="text" id="username" name="username" class="form-control"
+                               placeholder="Enter admin username or email"
+                               value="{{ username_value|default:'' }}" required autofocus>
+                    </div>
+                    <div class="mb-4">
+                        <label for="password" class="form-label text-secondary small">Password</label>
+                        <div class="input-group">
+                            <input type="password" id="password" name="password" class="form-control"
+                                   placeholder="Enter password" required>
+                            <button type="button" class="btn btn-outline-secondary" id="toggle-admin-pw"
+                                    aria-label="Show password" title="Show / hide password">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100 py-2">
+                        <i class="bi bi-box-arrow-in-right me-2"></i>Sign In as Institute Admin
+                    </button>
+                </form>
+
+                <div class="text-center mt-4 pt-3 border-top border-secondary border-opacity-25 small">
+                    <div class="mb-3">
+                        <button type="button" class="btn btn-sm btn-outline-warning w-100"
+                                data-bs-toggle="modal" data-bs-target="#reactivatePlanModal">
+                            <i class="bi bi-arrow-clockwise me-1"></i>Subscription Deactivated? Activate Existing Plan
+                        </button>
+                    </div>
+                    <p class="text-secondary mb-2">Don't have an Institute Admin account yet?</p>
+                    <a href="{% url 'portal_home' %}#subscription-plans" class="btn btn-sm btn-secondary mb-3">
+                        <i class="bi bi-gem me-1 text-warning"></i>View Subscription Plans
+                    </a>
+                    <div>
+                        <a href="{% url 'trainer_login' %}" class="text-primary text-decoration-none me-3">Trainer Login</a>
+                        <a href="{% url 'student_login' %}" class="text-success text-decoration-none">Student Login</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Manual Activate Existing Subscription Plan Modal -->
+            <div class="modal fade" id="reactivatePlanModal" tabindex="-1">
+                <div class="modal-dialog modal-dialog-centered">
+                    <div class="modal-content p-0 border-0">
+                        <div class="modal-header border-secondary p-4">
+                            <div>
+                                <h5 class="modal-title fw-bold text-white mb-0">
+                                    <i class="bi bi-arrow-clockwise text-warning me-2"></i>Activate Existing Subscription Plan
+                                </h5>
+                                <small class="text-secondary">Raise a reactivation request for your deactivated Institute Admin account</small>
+                            </div>
+                            <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                        </div>
+                        <form method="post" action="{% url 'admin_request_reactivation' %}"
+                              onsubmit="return confirm('Are you sure you want to raise a subscription activation request to Super Admin?');">
+                            {% csrf_token %}
+                            <input type="hidden" name="next" value="admin_panel_login">
+                            <div class="modal-body p-4">
+                                <div class="mb-3">
+                                    <label class="form-label text-secondary small">Existing Admin Username or Email *</label>
+                                    <input type="text" name="identifier" class="form-control"
+                                           value="{{ username_value|default:'' }}"
+                                           placeholder="Enter your existing admin username or email" required>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-secondary small">Subscription Plan to Activate *</label>
+                                    <select name="requested_plan" class="form-select" required>
+                                        <option value="monthly">Monthly Plan — ₹1,999 (30 Days)</option>
+                                        <option value="six_month">6-Month Plan — ₹5,999 (180 Days)</option>
+                                        <option value="yearly">Yearly Plan — ₹11,999 (365 Days)</option>
+                                    </select>
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label text-secondary small">Mobile Number</label>
+                                    <input type="text" name="mobile" class="form-control" placeholder="e.g. 9876543210">
+                                </div>
+                                <div class="mb-0">
+                                    <label class="form-label text-secondary small">Message / Payment Note (Optional)</label>
+                                    <textarea name="message" class="form-control" rows="2"
+                                              placeholder="Mention payment reference or renewal note for Super Admin..."></textarea>
+                                </div>
+                            </div>
+                            <div class="modal-footer border-secondary p-4">
+                                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                                <button type="submit" class="btn btn-warning btn-sm fw-semibold text-dark">
+                                    <i class="bi bi-send-check-fill me-1"></i>Yes, Activate
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{% static 'js/app.js' %}?v=20261206d"></script>
+    <script>
+        (function () {
+            const btn = document.getElementById('toggle-admin-pw');
+            const input = document.getElementById('password');
+            if (btn && input) {
+                btn.addEventListener('click', function () {
+                    const show = input.type === 'password';
+                    input.type = show ? 'text' : 'password';
+                    btn.innerHTML = show ? '<i class="bi bi-eye-slash"></i>' : '<i class="bi bi-eye"></i>';
+                });
+            }
+
+            const confirmModalEl = document.getElementById('confirmActivateModal');
+            const confirmCodeInput = document.getElementById('confirm-plan-code');
+            const confirmSummaryEl = document.getElementById('confirm-plan-summary');
+
+            document.querySelectorAll('.open-confirm-activate-btn').forEach(function (activateBtn) {
+                activateBtn.addEventListener('click', function () {
+                    const code = activateBtn.getAttribute('data-plan-code') || 'monthly';
+                    const name = activateBtn.getAttribute('data-plan-name') || 'Subscription Plan';
+                    const price = activateBtn.getAttribute('data-plan-price') || '';
+                    const days = activateBtn.getAttribute('data-plan-days') || '';
+                    const isPrev = activateBtn.getAttribute('data-is-prev') === 'true';
+
+                    if (confirmCodeInput) confirmCodeInput.value = code;
+                    if (confirmSummaryEl) {
+                        confirmSummaryEl.textContent = name + ' — ₹' + price + ' (' + days + ' Days)' + (isPrev ? ' • Previous Subscription' : '');
+                    }
+                    if (confirmModalEl && window.bootstrap) {
+                        new bootstrap.Modal(confirmModalEl).show();
+                    }
+                });
+            });
+        })();
+    </script>
+</body>
+</html>

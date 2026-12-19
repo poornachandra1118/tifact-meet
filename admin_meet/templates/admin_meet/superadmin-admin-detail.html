@@ -1,0 +1,488 @@
+{% extends 'admin_meet/superadmin-base.html' %}
+{% load static %}
+
+{% block title %}{{ admin_obj.admin_fullname }} — Admin Details | Super Admin{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-md-8">
+            <a href="{% url 'superadmin_dashboard' %}" class="text-secondary text-decoration-none small mb-2 d-inline-block">
+                <i class="bi bi-arrow-left me-1"></i>Back to Admins Overview
+            </a>
+            <div class="d-flex align-items-center gap-3 flex-wrap">
+                {% if admin_obj.institute_logo %}
+                    <img src="{{ admin_obj.institute_logo.url }}" alt="{{ admin_obj.display_institute_name }} Logo" class="institute-logo-sm">
+                {% endif %}
+                <h1 class="h2 fw-bold text-white mb-0">{{ admin_obj.display_institute_name }}</h1>
+                {% if admin_obj.institute_name and admin_obj.institute_name != admin_obj.admin_fullname %}
+                    <span class="text-secondary small">({{ admin_obj.admin_fullname }})</span>
+                {% endif %}
+                <span class="badge {% if stats.is_free_trial %}bg-success{% else %}bg-primary{% endif %}">{{ stats.plan_info.name }} ({% if stats.is_free_trial %}₹0 • 14 Days{% else %}₹{{ admin_obj.subscription_price }}{% endif %})</span>
+                {% if stats.status_code == 'expired' %}
+                    <span class="badge bg-danger">Expired</span>
+                {% elif stats.status_code == 'deactivated' %}
+                    <span class="badge bg-danger">Deactivated</span>
+                {% elif stats.status_code == 'pending_approval' %}
+                    <span class="badge bg-warning text-dark">Pending Approval</span>
+                {% else %}
+                    <span class="badge bg-success">Active</span>
+                {% endif %}
+            </div>
+            <p class="text-secondary small mb-0 mt-1">
+                @{{ admin_obj.admin_username }} • {{ admin_obj.admin_email }}
+                {% if admin_obj.admin_mobile %} • {{ admin_obj.admin_mobile }}{% endif %}
+                {% if admin_obj.location %} • {{ admin_obj.location }}{% endif %}
+            </p>
+        </div>
+        <div class="col-md-4 text-md-end mt-3 mt-md-0">
+            <form method="post" action="{% url 'superadmin_update_subscription' admin_obj.admin_id %}" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="toggle_active">
+                {% if admin_obj.is_active %}
+                    <button type="submit" class="btn btn-sm btn-outline-danger"
+                            onclick="return confirm('Deactivate this Admin? All Trainers and Students under this Admin will also be automatically deactivated.');">
+                        <i class="bi bi-slash-circle me-1"></i>Deactivate Admin
+                    </button>
+                {% elif stats.is_expired %}
+                    <button type="button" class="btn btn-sm btn-secondary" disabled
+                            title="Subscription expired. Renew or update the plan below to activate.">
+                        <i class="bi bi-lock-fill me-1"></i>Activate Locked (Expired)
+                    </button>
+                {% else %}
+                    <button type="submit" class="btn btn-sm btn-success">
+                        <i class="bi bi-check-circle me-1"></i>Activate Admin
+                    </button>
+                {% endif %}
+            </form>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    {% if pending_reactivations %}
+        <div class="glass-card mb-4 border-warning" style="border-left:4px solid var(--warning) !important">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                <div>
+                    <h6 class="fw-bold text-warning mb-1"><i class="bi bi-bell-fill me-2"></i>Pending Subscription Reactivation Request</h6>
+                    {% for r in pending_reactivations %}
+                        <p class="text-secondary small mb-0">
+                            {% if r.ticket_number %}<code class="text-info me-1">#{{ r.ticket_number }}</code>{% endif %}
+                            Requested <strong class="text-white">{{ r.get_requested_plan_display }}</strong> ({% if r.is_free_trial %}14 Days Free Trial{% else %}₹{{ r.plan_price }}{% endif %}) on {{ r.created_at|date:"M d, Y H:i" }}
+                            {% if r.message %} — "{{ r.message }}"{% endif %}
+                        </p>
+                    {% endfor %}
+                </div>
+                {% with req=pending_reactivations.0 %}
+                <form method="post" action="{% url 'superadmin_approve_reactivation' req.reactivation_id %}" class="d-flex gap-2 align-items-center">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="superadmin_admin_detail">
+                    <input type="hidden" name="requested_plan" value="{{ req.requested_plan }}">
+                    <button type="submit" class="btn btn-sm btn-success">
+                        <i class="bi bi-check-circle-fill me-1"></i>Approve &amp; Activate Existing Plan
+                    </button>
+                </form>
+                {% endwith %}
+            </div>
+        </div>
+    {% endif %}
+
+    {% if reset_creds %}
+        <div class="glass-card mb-4 border-success">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold text-success mb-0"><i class="bi bi-key-fill me-2"></i>Updated Institute Admin Credentials</h6>
+                <span class="badge bg-success">Ready to Share</span>
+            </div>
+            <div class="row g-2 small">
+                <div class="col-md-4"><span class="text-secondary d-block">Username</span><code class="text-white">{{ reset_creds.admin_username }}</code></div>
+                <div class="col-md-4"><span class="text-secondary d-block">Email</span><code class="text-white">{{ reset_creds.admin_email }}</code></div>
+                <div class="col-md-4"><span class="text-secondary d-block">New Password</span><code class="text-warning">{{ reset_creds.admin_password }}</code></div>
+            </div>
+            <div class="small text-secondary mt-2">Login URL: <a href="{{ reset_creds.login_url }}" class="text-info">{{ reset_creds.login_url }}</a></div>
+        </div>
+    {% endif %}
+
+    <!-- Subscription & Admin-Wise KPI Strip -->
+    <div class="row g-3 mb-4">
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Subscription Plan</span>
+                <strong class="text-white d-block mt-1">{{ stats.plan_info.name }}</strong>
+                <span class="text-info small">₹{{ admin_obj.subscription_price }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Subscription End Date</span>
+                <strong class="text-white d-block mt-1">{{ admin_obj.subscription_end_date|date:"M d, Y"|default:"Not Set" }}</strong>
+                {% if admin_obj.subscription_start_date %}
+                    <span class="text-secondary d-block" style="font-size:.72rem">Started: {{ admin_obj.subscription_start_date|date:"M d, Y" }}</span>
+                {% endif %}
+                {% if stats.days_remaining is not None %}
+                    <span class="small {% if stats.is_expired %}text-danger{% else %}text-success{% endif %}">
+                        {% if stats.is_expired %}Expired{% else %}{{ stats.days_remaining }} day(s) left{% endif %}
+                    </span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Total Trainers</span>
+                <span class="fs-3 fw-bold text-primary">{{ stats.trainers_count }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Total Students</span>
+                <span class="fs-3 fw-bold text-info">{{ stats.students_count }}</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Total / Live Batches</span>
+                <span class="fs-3 fw-bold text-white">{{ stats.total_batches }}</span>
+                <span class="small text-success d-block">{{ stats.live_batches_count }} live • {{ stats.ongoing_batches_count }} ongoing</span>
+            </div>
+        </div>
+        <div class="col-sm-6 col-xl-2">
+            <div class="glass-card h-100 p-3">
+                <span class="text-secondary small d-block">Completed</span>
+                <span class="fs-3 fw-bold text-warning">{{ stats.completed_batches_count }}</span>
+                <span class="small text-secondary d-block">{{ stats.completed_sessions_count }} session(s) done</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Contact & Profile Information + Modify Form -->
+    <div class="glass-card mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <div>
+                <h5 class="fw-bold mb-0"><i class="bi bi-person-vcard-fill text-info me-2"></i>Admin Contact &amp; Profile Information</h5>
+                <span class="text-secondary small">View contact details or modify the Institute Admin's name, username, email, mobile number, and location.</span>
+            </div>
+            <span class="badge bg-secondary">Registered: {{ admin_obj.created_at|date:"M d, Y" }}</span>
+        </div>
+
+        <!-- Read-Only Contact & Credentials Summary Strip -->
+        <div class="row g-2 mb-3">
+            <div class="col-md-4 col-lg-3">
+                <div class="p-2 px-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25 small">
+                    <span class="text-secondary d-block">Login Username</span>
+                    <code class="text-white fw-semibold">{{ admin_obj.admin_username }}</code>
+                </div>
+            </div>
+            <div class="col-md-4 col-lg-3">
+                <div class="p-2 px-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25 small">
+                    <span class="text-secondary d-block">Login Password</span>
+                    {% if stats.admin_password_plain %}
+                        <span class="d-inline-flex align-items-center gap-1">
+                            <code id="detail-admin-pass" class="text-warning fw-semibold" data-masked="true" data-plain="{{ stats.admin_password_plain }}">••••••••</code>
+                            <button type="button" class="btn btn-link btn-sm p-0 ms-1 text-info" title="Show / Hide password"
+                                    onclick="(function(b){var c=document.getElementById('detail-admin-pass');var m=c.getAttribute('data-masked')!=='false';c.textContent=m?c.getAttribute('data-plain'):'••••••••';c.setAttribute('data-masked',m?'false':'true');b.querySelector('i').className=m?'bi bi-eye-slash':'bi bi-eye';})(this)">
+                                <i class="bi bi-eye"></i>
+                            </button>
+                        </span>
+                    {% else %}
+                        <span class="text-secondary fst-italic">Not saved (reset below)</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-4 col-lg-2">
+                <div class="p-2 px-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25 small">
+                    <span class="text-secondary d-block">Email Address</span>
+                    <a href="mailto:{{ admin_obj.admin_email }}" class="text-white fw-semibold text-decoration-none text-break">
+                        <i class="bi bi-envelope-fill text-info me-1"></i>{{ admin_obj.admin_email }}
+                    </a>
+                </div>
+            </div>
+            <div class="col-md-6 col-lg-2">
+                <div class="p-2 px-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25 small">
+                    <span class="text-secondary d-block">Mobile Number</span>
+                    {% if admin_obj.admin_mobile %}
+                        <a href="tel:{{ admin_obj.admin_mobile }}" class="text-white fw-semibold text-decoration-none">
+                            <i class="bi bi-telephone-fill text-success me-1"></i>{{ admin_obj.admin_mobile }}
+                        </a>
+                    {% else %}
+                        <span class="text-secondary">Not provided</span>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-6 col-lg-2">
+                <div class="p-2 px-3 rounded bg-dark bg-opacity-50 border border-secondary border-opacity-25 small">
+                    <span class="text-secondary d-block">Location</span>
+                    <span class="text-white fw-semibold">
+                        <i class="bi bi-geo-alt-fill text-warning me-1"></i>{{ admin_obj.location|default:"Not provided" }}
+                    </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modify Admin Information Form -->
+        <form method="post" action="{% url 'superadmin_edit_admin' admin_obj.admin_id %}" class="row g-2 align-items-end pt-2 border-top border-secondary border-opacity-25">
+            {% csrf_token %}
+            <input type="hidden" name="next" value="superadmin_admin_detail">
+            <div class="col-md-4">
+                <label class="form-label text-secondary small mb-1">Admin Full Name *</label>
+                <input type="text" name="admin_fullname" class="form-control form-control-sm" value="{{ admin_obj.admin_fullname }}" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label text-secondary small mb-1">Institute Name</label>
+                <input type="text" name="institute_name" class="form-control form-control-sm" value="{{ admin_obj.institute_name|default:admin_obj.admin_fullname }}">
+            </div>
+            <div class="col-md-4">
+                <label class="form-label text-secondary small mb-1">Login Username *</label>
+                <input type="text" name="admin_username" class="form-control form-control-sm" value="{{ admin_obj.admin_username }}" required>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label text-secondary small mb-1">Email Address *</label>
+                <input type="email" name="admin_email" class="form-control form-control-sm" value="{{ admin_obj.admin_email }}" required>
+            </div>
+            <div class="col-md-3">
+                <label class="form-label text-secondary small mb-1">Mobile Number</label>
+                <input type="text" name="admin_mobile" class="form-control form-control-sm" value="{{ admin_obj.admin_mobile }}" placeholder="e.g. 9876543210">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label text-secondary small mb-1">Location</label>
+                <input type="text" name="location" class="form-control form-control-sm" value="{{ admin_obj.location }}" placeholder="City / Campus">
+            </div>
+            <div class="col-md-2">
+                <button type="submit" class="btn btn-sm btn-primary w-100">
+                    <i class="bi bi-check-circle me-1"></i>Save Info
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Renew Subscription & Reset Password Cards -->
+    <div class="row g-3 mb-4">
+        <div class="col-lg-7">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-arrow-repeat text-warning me-2"></i>Renew or Change Subscription Plan</h5>
+                <form method="post" action="{% url 'superadmin_update_subscription' admin_obj.admin_id %}" class="row g-2 align-items-end">
+                    {% csrf_token %}
+                    <div class="col-md-5">
+                        <label class="form-label text-secondary small">Select Plan</label>
+                        <select name="subscription_plan" class="form-select form-select-sm">
+                            {% for plan in paid_plans %}
+                            <option value="{{ plan.code }}" {% if admin_obj.subscription_plan == plan.code %}selected{% elif admin_obj.subscription_plan == 'free_trial' and forloop.first %}selected{% endif %}>{{ plan.select_option_label }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label text-secondary small">Mode</label>
+                        <select name="action" class="form-select form-select-sm">
+                            <option value="extend">Extend from Current End Date</option>
+                            <option value="renew">Reset Start Date to Today</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-sm btn-primary w-100">Update Plan</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-key-fill text-info me-2"></i>Reset Admin Password</h5>
+                <form method="post" action="{% url 'superadmin_update_subscription' admin_obj.admin_id %}" class="row g-2 align-items-end">
+                    {% csrf_token %}
+                    <input type="hidden" name="action" value="reset_password">
+                    <div class="col-md-8">
+                        <label class="form-label text-secondary small">New Password for @{{ admin_obj.admin_username }}</label>
+                        <input type="text" name="new_password" class="form-control form-control-sm" placeholder="Enter new password (min 4 chars)" minlength="4" required>
+                    </div>
+                    <div class="col-md-4">
+                        <button type="submit" class="btn btn-sm btn-outline-info w-100">Reset Password</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Batches under this Admin -->
+    <div class="glass-card mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h4 class="fw-bold mb-0"><i class="bi bi-collection-fill text-primary me-2"></i>Batches Created by {{ admin_obj.admin_fullname }} ({{ batch_records|length }})</h4>
+            <div class="status-filter-bar" data-filter-target="sa-admin-batches-body">
+                <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="present">Present <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="future">Future <span class="pill-count">0</span></button>
+                <button type="button" class="filter-pill" data-filter-value="completed">Completed <span class="pill-count">0</span></button>
+            </div>
+        </div>
+        {% if batch_records %}
+            <div class="table-scroll">
+                <table class="table table-dark table-hover align-middle mb-0">
+                    <thead>
+                        <tr>
+                            <th>Batch</th>
+                            <th>Trainer</th>
+                            <th>Students</th>
+                            <th>Sessions Done</th>
+                            <th>Avg Duration</th>
+                            <th>Status</th>
+                            <th>Approx. End Date</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sa-admin-batches-body">
+                        {% for rec in batch_records %}
+                            <tr data-filter-status="{% if rec.batch.batch_status == 'completed' %}completed{% elif rec.batch.batch_status == 'started_soon' %}future{% else %}present{% endif %}">
+                                <td>
+                                    <strong class="text-white d-block">{{ rec.batch.batch_title }}</strong>
+                                    <span class="text-secondary small">{{ rec.batch.batch_timing|default:rec.batch.course.course_title }}</span>
+                                </td>
+                                <td>{{ rec.batch.trainer.trainer_full_name }}</td>
+                                <td><span class="badge bg-primary">{{ rec.enrolled_count }}</span></td>
+                                <td>{{ rec.completed_count }}{% if rec.planned_sessions > 0 %} / {{ rec.planned_sessions }}{% endif %}</td>
+                                <td>{{ rec.avg_duration_min }}m</td>
+                                <td>
+                                    {% if rec.active_count > 0 %}
+                                        <span class="badge bg-success">Live Now</span>
+                                    {% elif rec.batch.batch_status == 'completed' %}
+                                        <span class="badge bg-secondary">Completed</span>
+                                    {% else %}
+                                        <span class="badge bg-info text-dark">{{ rec.batch.get_batch_status_display }}</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ rec.approx_end_date|date:"M d, Y"|default:"—" }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% else %}
+            <p class="text-secondary small mb-0">This admin has not created any batches yet.</p>
+        {% endif %}
+    </div>
+
+    <!-- Trainers & Students Side by Side -->
+    <div class="row g-4">
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-easel2-fill text-primary me-2"></i>Trainers ({{ trainers|length }})</h5>
+                    {% if not admin_obj.is_active %}
+                        <span class="badge bg-danger">All Deactivated (Admin Inactive)</span>
+                    {% endif %}
+                </div>
+                {% if trainers %}
+                    <ul class="list-group list-group-flush bg-transparent scroll-panel-sm">
+                        {% for t in trainers %}
+                            <li class="list-group-item bg-transparent text-white border-secondary px-0 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <strong class="d-block">{{ t.trainer_full_name }}</strong>
+                                    <span class="text-secondary small">@{{ t.trainer_username }} • {{ t.trainer_email }}</span>
+                                </div>
+                                {% if t.is_active and t.trainer_status == 'active' and admin_obj.is_active %}
+                                    <span class="badge bg-success">Active</span>
+                                {% else %}
+                                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" disabled>Deactivated</button>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-secondary small mb-0">No trainers registered under this admin.</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-lg-6">
+            <div class="glass-card h-100">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold mb-0"><i class="bi bi-mortarboard-fill text-success me-2"></i>Students ({{ students|length }})</h5>
+                    {% if not admin_obj.is_active %}
+                        <span class="badge bg-danger">All Deactivated (Admin Inactive)</span>
+                    {% endif %}
+                </div>
+                {% if students %}
+                    <ul class="list-group list-group-flush bg-transparent scroll-panel-sm">
+                        {% for s in students %}
+                            <li class="list-group-item bg-transparent text-white border-secondary px-0 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <strong class="d-block">{{ s.student_fullname }}</strong>
+                                    <span class="text-secondary small">@{{ s.student_username }} • {{ s.student_email }}</span>
+                                </div>
+                                {% if s.is_active and admin_obj.is_active %}
+                                    <span class="badge bg-success">Active</span>
+                                {% else %}
+                                    <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" disabled>Deactivated</button>
+                                {% endif %}
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-secondary small mb-0">No students registered under this admin.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Courses & Assignments / Tasks under this Admin -->
+    <div class="row g-4 mt-1">
+        <div class="col-lg-5">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-book-half text-info me-2"></i>Courses ({{ courses|length }})</h5>
+                {% if courses %}
+                    <ul class="list-group list-group-flush bg-transparent scroll-panel-sm">
+                        {% for c in courses %}
+                            <li class="list-group-item bg-transparent text-white border-secondary px-0 d-flex justify-content-between align-items-center">
+                                <div>
+                                    <strong class="d-block">{{ c.course_title }}</strong>
+                                    <span class="text-secondary small">{{ c.course_duration|default:"Course" }} • {{ c.get_course_status_display }}</span>
+                                </div>
+                                <span class="badge bg-secondary">{{ c.batch_count }} batch(es)</span>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% else %}
+                    <p class="text-secondary small mb-0">No courses created under this admin.</p>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-lg-7">
+            <div class="glass-card h-100">
+                <h5 class="fw-bold mb-3"><i class="bi bi-file-earmark-check-fill text-warning me-2"></i>Assignments / Tasks ({{ assignments|length }})</h5>
+                {% if assignments %}
+                    <div class="table-scroll table-scroll-sm">
+                        <table class="table table-dark table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Task</th>
+                                    <th>Batch &amp; Trainer</th>
+                                    <th>Due Date</th>
+                                    <th>Submissions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for a in assignments %}
+                                    <tr>
+                                        <td>
+                                            <strong class="text-white d-block">{{ a.assignment_title }}</strong>
+                                            <span class="text-secondary small">Max: {{ a.total_marks }} marks</span>
+                                        </td>
+                                        <td class="small">
+                                            {{ a.batch.batch_title }}
+                                            <span class="text-secondary d-block">By: {{ a.created_by.trainer_full_name }}</span>
+                                        </td>
+                                        <td class="small">{{ a.due_date|date:"M d, Y" }}</td>
+                                        <td><span class="badge bg-primary">{{ a.submission_count }}</span></td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="text-secondary small mb-0">No tasks/assignments posted under this admin yet.</p>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</main>
+{% endblock %}

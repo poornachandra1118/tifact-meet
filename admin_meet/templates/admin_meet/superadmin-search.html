@@ -1,0 +1,376 @@
+{% extends 'admin_meet/superadmin-base.html' %}
+{% load static %}
+
+{% block title %}Global Search & Directory | Super Admin{% endblock %}
+
+{% block main %}
+<main class="col-md-9 ms-sm-auto col-lg-10 px-md-4 py-4" style="min-height:100vh">
+    <div class="row mb-4 align-items-center">
+        <div class="col-12">
+            <h1 class="h2 fw-bold text-gradient">Super Admin Search &amp; Directory</h1>
+            <p class="text-secondary mb-0">Search any Trainer, Student, Batch, Course, or Task to view their full profile alongside their owning Institute Admin and subscription info.</p>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Search & Filters -->
+    <div class="glass-card mb-4">
+        <form method="get" action="{% url 'superadmin_search' %}" class="row g-3 align-items-end">
+            <div class="col-md-5">
+                <label class="form-label text-secondary small">Search Keyword</label>
+                <input type="text" name="q" class="form-control form-control-sm"
+                       value="{{ q }}" placeholder="Trainer name/username/email, Student, Batch, Course, Task, or Admin...">
+            </div>
+            <div class="col-md-3">
+                <label class="form-label text-secondary small">Category</label>
+                <select name="category" class="form-select form-select-sm">
+                    <option value="all" {% if category == 'all' %}selected{% endif %}>All Records</option>
+                    <option value="trainers" {% if category == 'trainers' %}selected{% endif %}>Trainers</option>
+                    <option value="students" {% if category == 'students' %}selected{% endif %}>Students</option>
+                    <option value="batches" {% if category == 'batches' %}selected{% endif %}>Batches</option>
+                    <option value="courses" {% if category == 'courses' %}selected{% endif %}>Courses</option>
+                    <option value="tasks" {% if category == 'tasks' %}selected{% endif %}>Tasks / Assignments</option>
+                </select>
+            </div>
+            <div class="col-md-2">
+                <label class="form-label text-secondary small">Filter by Admin</label>
+                <select name="admin_id" class="form-select form-select-sm">
+                    <option value="">All Admins</option>
+                    {% for a in all_admins %}
+                        <option value="{{ a.admin_id }}" {% if admin_filter == a.admin_id|stringformat:'s' %}selected{% endif %}>{{ a.admin_fullname }}</option>
+                    {% endfor %}
+                    <option value="unassigned" {% if admin_filter == 'unassigned' %}selected{% endif %}>Unassigned Only</option>
+                </select>
+            </div>
+            <div class="col-md-2 d-flex gap-2">
+                <button type="submit" class="btn btn-sm btn-primary flex-grow-1"><i class="bi bi-search me-1"></i>Search</button>
+                <a href="{% url 'superadmin_search' %}" class="btn btn-sm btn-secondary" title="Clear"><i class="bi bi-x-lg"></i></a>
+            </div>
+        </form>
+    </div>
+
+    {% if unassigned_total > 0 and all_admins %}
+        <div class="glass-card mb-4 border-warning" style="border-left:4px solid var(--warning) !important">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+                <div>
+                    <strong class="text-warning"><i class="bi bi-exclamation-triangle-fill me-2"></i>{{ unassigned_total }} unassigned record(s) found</strong>
+                    <span class="text-secondary small d-block">Allocate all unassigned trainers, students, batches, courses, and tasks to an Institute Admin.</span>
+                </div>
+                <form method="post" action="{% url 'superadmin_allocate_unassigned' %}" class="d-flex gap-2 align-items-center">
+                    {% csrf_token %}
+                    <select name="target_admin_id" class="form-select form-select-sm" style="min-width:200px" required>
+                        {% for a in all_admins %}
+                            <option value="{{ a.admin_id }}">{{ a.admin_fullname }} (@{{ a.admin_username }})</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-warning text-dark fw-semibold">Allocate All</button>
+                </form>
+            </div>
+        </div>
+    {% endif %}
+
+    <!-- 1. TRAINERS WITH FULL ADMIN & BATCH INFO -->
+    {% if category == 'all' or category == 'trainers' %}
+        <div class="glass-card mb-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h4 class="fw-bold mb-0"><i class="bi bi-easel2-fill text-primary me-2"></i>Trainers ({{ trainer_results|length }})</h4>
+                <div class="status-filter-bar" data-filter-target="sa-search-trainers-grid">
+                    <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                    <button type="button" class="filter-pill" data-filter-value="present">Active <span class="pill-count">0</span></button>
+                    <button type="button" class="filter-pill" data-filter-value="completed">Inactive <span class="pill-count">0</span></button>
+                </div>
+            </div>
+            {% if trainer_results %}
+                <div class="scroll-panel-lg">
+                    <div id="sa-search-trainers-grid" class="row g-3">
+                        {% for item in trainer_results %}
+                            {% with tr=item.trainer adm=item.admin %}
+                            <div class="col-lg-6" data-filter-status="{% if tr.trainer_status == 'active' %}present{% else %}completed{% endif %}">
+                            <div class="bg-dark bg-opacity-50 p-3 rounded border border-secondary border-opacity-50 h-100">
+                                <div class="d-flex justify-content-between align-items-start mb-2">
+                                    <div>
+                                        <h5 class="fw-bold text-white mb-0">{{ tr.trainer_full_name }}</h5>
+                                        <span class="text-secondary small">@{{ tr.trainer_username }} • {{ tr.trainer_email }} • {{ tr.trainer_mobile }}</span>
+                                    </div>
+                                    <span class="badge {% if tr.trainer_status == 'active' %}bg-success{% else %}bg-secondary{% endif %}">{{ tr.get_trainer_status_display }}</span>
+                                </div>
+
+                                <!-- Trainer Details -->
+                                <div class="small text-secondary mb-2">
+                                    {% if tr.trainer_qualification %}<span class="me-3"><i class="bi bi-mortarboard me-1"></i>{{ tr.trainer_qualification }}</span>{% endif %}
+                                    <span class="me-3"><i class="bi bi-briefcase me-1"></i>{{ tr.trainer_experience }} yr(s) exp</span>
+                                    {% if tr.trainer_skills %}
+                                        <span class="d-block mt-1">
+                                            Skills:
+                                            {% for sk in tr.trainer_skills %}
+                                                <span class="badge bg-secondary me-1">{{ sk }}</span>
+                                            {% endfor %}
+                                        </span>
+                                    {% endif %}
+                                </div>
+
+                                <!-- Owning Institute Admin Box -->
+                                <div class="p-2 rounded mb-2" style="background:rgba(139,92,246,.12);border:1px solid rgba(139,92,246,.3);">
+                                    <span class="small text-uppercase fw-semibold d-block" style="color:#c4b5fd;font-size:.7rem">Owning Institute Admin</span>
+                                    {% if adm %}
+                                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-1 mt-1">
+                                            <div>
+                                                <a href="{% url 'superadmin_admin_detail' adm.admin_id %}" class="fw-bold text-white text-decoration-none">
+                                                    {{ adm.admin_fullname }} (@{{ adm.admin_username }})
+                                                </a>
+                                                <span class="text-secondary small d-block">
+                                                    {{ adm.admin_email }}{% if adm.admin_mobile %} • {{ adm.admin_mobile }}{% endif %}{% if adm.location %} • {{ adm.location }}{% endif %}
+                                                </span>
+                                            </div>
+                                            <div class="text-end">
+                                                <span class="badge bg-primary">{{ adm.get_subscription_plan_display }}</span>
+                                                {% if adm.subscription_end_date %}
+                                                    <span class="d-block small text-info">Ends: {{ adm.subscription_end_date|date:"M d, Y" }}</span>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                    {% else %}
+                                        <span class="text-warning small">Unassigned (No Admin Linked)</span>
+                                    {% endif %}
+                                </div>
+
+                                <!-- Trainer Stats & Allocated Batches -->
+                                <div class="d-flex flex-wrap gap-2 small mb-2">
+                                    <span class="badge bg-primary">{{ item.batches_count }} Batch(es)</span>
+                                    <span class="badge bg-info text-dark">{{ item.students_count }} Student(s)</span>
+                                    <span class="badge bg-success">{{ item.live_sessions }} Live</span>
+                                    <span class="badge bg-secondary">{{ item.completed_sessions }} Sessions Done</span>
+                                    <span class="badge bg-warning text-dark">{{ item.tasks_count }} Task(s)</span>
+                                </div>
+                                {% if item.batches %}
+                                    <div class="small text-secondary">
+                                        Batches:
+                                        {% for b in item.batches %}
+                                            <span class="text-white">{{ b.batch_title }}</span>{% if not forloop.last %}, {% endif %}
+                                        {% endfor %}
+                                    </div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endwith %}
+                    {% endfor %}
+                    </div>
+                </div>
+            {% else %}
+                <p class="text-secondary small mb-0">No matching trainers found.</p>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <!-- 2. STUDENTS WITH ADMIN & BATCH INFO -->
+    {% if category == 'all' or category == 'students' %}
+        <div class="glass-card mb-4">
+            <h4 class="fw-bold mb-3"><i class="bi bi-mortarboard-fill text-success me-2"></i>Students ({{ student_results|length }})</h4>
+            {% if student_results %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Student</th>
+                                <th>Owning Admin &amp; Plan</th>
+                                <th>Enrolled Batches &amp; Trainer</th>
+                                <th>Tasks / Attendance</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for item in student_results %}
+                                <tr>
+                                    <td>
+                                        <strong class="text-white d-block">{{ item.student.student_fullname }}</strong>
+                                        <span class="text-secondary small">@{{ item.student.student_username }} • {{ item.student.student_email }}</span>
+                                    </td>
+                                    <td class="small">
+                                        {% if item.admin %}
+                                            <a href="{% url 'superadmin_admin_detail' item.admin.admin_id %}" class="fw-semibold text-white text-decoration-none d-block">{{ item.admin.admin_fullname }}</a>
+                                            <span class="text-info">{{ item.admin.get_subscription_plan_display }} • Ends {{ item.admin.subscription_end_date|date:"M d, Y"|default:"—" }}</span>
+                                        {% else %}
+                                            <span class="text-warning">Unassigned</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="small">
+                                        {% if item.enrollments %}
+                                            {% for enr in item.enrollments %}
+                                                <span class="badge bg-primary me-1 mb-1">{{ enr.batch.batch_title }} ({{ enr.batch.trainer.trainer_full_name }})</span>
+                                            {% endfor %}
+                                        {% else %}
+                                            <span class="text-secondary">Not enrolled</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="small">
+                                        <span class="text-white d-block">{{ item.submissions_count }} submission(s)</span>
+                                        <span class="text-secondary">{{ item.attended_minutes }} min attended</span>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-secondary small mb-0">No matching students found.</p>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <!-- 3. BATCHES WITH ADMIN & TRAINER INFO -->
+    {% if category == 'all' or category == 'batches' %}
+        <div class="glass-card mb-4">
+            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                <h4 class="fw-bold mb-0"><i class="bi bi-collection-fill text-info me-2"></i>Batches ({{ batch_results|length }})</h4>
+                <div class="status-filter-bar" data-filter-target="sa-search-batches-body">
+                    <button type="button" class="filter-pill active" data-filter-value="all">All <span class="pill-count">0</span></button>
+                    <button type="button" class="filter-pill" data-filter-value="present">Present <span class="pill-count">0</span></button>
+                    <button type="button" class="filter-pill" data-filter-value="future">Future <span class="pill-count">0</span></button>
+                    <button type="button" class="filter-pill" data-filter-value="completed">Completed <span class="pill-count">0</span></button>
+                </div>
+            </div>
+            {% if batch_results %}
+                <div class="table-scroll">
+                    <table class="table table-dark table-hover align-middle mb-0">
+                        <thead>
+                            <tr>
+                                <th>Batch &amp; Course</th>
+                                <th>Owning Admin</th>
+                                <th>Trainer</th>
+                                <th>Students</th>
+                                <th>Sessions / Duration</th>
+                                <th>Approx. End Date</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sa-search-batches-body">
+                            {% for item in batch_results %}
+                                {% with rec=item.metrics adm=item.admin %}
+                                <tr data-filter-status="{% if rec.batch.batch_status == 'completed' %}completed{% elif rec.batch.batch_status == 'started_soon' %}future{% else %}present{% endif %}">
+                                    <td>
+                                        <strong class="text-white d-block">{{ rec.batch.batch_title }}</strong>
+                                        <span class="text-secondary small">{{ rec.batch.course.course_title }} • {{ rec.batch.batch_timing }}</span>
+                                    </td>
+                                    <td class="small">
+                                        {% if adm %}
+                                            <a href="{% url 'superadmin_admin_detail' adm.admin_id %}" class="text-white fw-semibold text-decoration-none d-block">{{ adm.admin_fullname }}</a>
+                                            <span class="text-secondary">@{{ adm.admin_username }}</span>
+                                        {% else %}
+                                            <span class="text-warning">Unassigned</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="small">{{ rec.batch.trainer.trainer_full_name }}</td>
+                                    <td><span class="badge bg-primary">{{ rec.enrolled_count }}</span></td>
+                                    <td class="small">
+                                        {{ rec.completed_count }}{% if rec.planned_sessions > 0 %} / {{ rec.planned_sessions }}{% endif %} done
+                                        <span class="text-secondary d-block">Avg {{ rec.avg_duration_min }}m</span>
+                                    </td>
+                                    <td class="small">{{ rec.approx_end_date|date:"M d, Y"|default:"—" }}</td>
+                                    <td>
+                                        {% if rec.active_count > 0 %}
+                                            <span class="badge bg-success">Live Now</span>
+                                        {% else %}
+                                            <span class="badge bg-secondary">{{ rec.batch.get_batch_status_display }}</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endwith %}
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <p class="text-secondary small mb-0">No matching batches found.</p>
+            {% endif %}
+        </div>
+    {% endif %}
+
+    <!-- 4. COURSES & TASKS -->
+    <div class="row g-4">
+        {% if category == 'all' or category == 'courses' %}
+            <div class="col-lg-5">
+                <div class="glass-card h-100">
+                    <h4 class="fw-bold mb-3"><i class="bi bi-book-half text-info me-2"></i>Courses ({{ course_results|length }})</h4>
+                    {% if course_results %}
+                        <ul class="list-group list-group-flush bg-transparent scroll-panel-sm">
+                            {% for c in course_results %}
+                                <li class="list-group-item bg-transparent text-white border-secondary px-0">
+                                    <div class="d-flex justify-content-between">
+                                        <strong>{{ c.course_title }}</strong>
+                                        <span class="badge bg-secondary">{{ c.batch_count }} batch(es)</span>
+                                    </div>
+                                    <span class="small text-secondary">
+                                        Admin:
+                                        {% if c.created_by_admin %}
+                                            <a href="{% url 'superadmin_admin_detail' c.created_by_admin.admin_id %}" class="text-info text-decoration-none">{{ c.created_by_admin.admin_fullname }}</a>
+                                        {% else %}
+                                            <span class="text-warning">Unassigned</span>
+                                        {% endif %}
+                                    </span>
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p class="text-secondary small mb-0">No matching courses found.</p>
+                    {% endif %}
+                </div>
+            </div>
+        {% endif %}
+
+        {% if category == 'all' or category == 'tasks' %}
+            <div class="{% if category == 'tasks' %}col-12{% else %}col-lg-7{% endif %}">
+                <div class="glass-card h-100">
+                    <h4 class="fw-bold mb-3"><i class="bi bi-file-earmark-check-fill text-warning me-2"></i>Tasks / Assignments ({{ task_results|length }})</h4>
+                    {% if task_results %}
+                        <div class="table-scroll table-scroll-sm">
+                            <table class="table table-dark table-hover align-middle mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Task</th>
+                                        <th>Batch &amp; Trainer</th>
+                                        <th>Owning Admin</th>
+                                        <th>Submissions</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for a in task_results %}
+                                        <tr>
+                                            <td>
+                                                <strong class="text-white d-block">{{ a.assignment_title }}</strong>
+                                                <span class="text-secondary small">Due {{ a.due_date|date:"M d, Y" }} • {{ a.total_marks }} marks</span>
+                                            </td>
+                                            <td class="small">
+                                                {{ a.batch.batch_title }}
+                                                <span class="text-secondary d-block">{{ a.created_by.trainer_full_name }}</span>
+                                            </td>
+                                            <td class="small">
+                                                {% if a.created_by_admin %}
+                                                    <a href="{% url 'superadmin_admin_detail' a.created_by_admin.admin_id %}" class="text-info text-decoration-none">{{ a.created_by_admin.admin_fullname }}</a>
+                                                {% elif a.batch.created_by_admin %}
+                                                    <a href="{% url 'superadmin_admin_detail' a.batch.created_by_admin.admin_id %}" class="text-info text-decoration-none">{{ a.batch.created_by_admin.admin_fullname }}</a>
+                                                {% else %}
+                                                    <span class="text-warning">Unassigned</span>
+                                                {% endif %}
+                                            </td>
+                                            <td><span class="badge bg-primary">{{ a.submission_count }}</span></td>
+                                        </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% else %}
+                        <p class="text-secondary small mb-0">No matching tasks/assignments found.</p>
+                    {% endif %}
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</main>
+{% endblock %}

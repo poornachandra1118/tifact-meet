@@ -1,0 +1,200 @@
+{% extends 'student/Base.html' %}
+{% load static %}
+
+{% block title %}{% if institute_brand.name %}{{ institute_brand.name }} — {% endif %}Student Examination{% endblock %}
+
+{% block main %}
+<main class="sp-main">
+    <div class="sp-page-header">
+        <div>
+            <h1 class="sp-page-title">Student Examination Portal</h1>
+            <p class="sp-page-subtitle">Attempt 15-MCQ examinations for topics activated by your trainer (1 mark each = 15 marks per topic).</p>
+        </div>
+        <div class="sp-filter-bar">
+            <a href="{% url 'student_examination' %}?status={{ status_filter }}{% if selected_batch_id %}&batch_id={{ selected_batch_id }}{% endif %}" class="sp-filter-pill active">
+                <i class="bi bi-ui-checks-grid"></i> Examinations
+            </a>
+            <a href="{% url 'student_exam_performance' %}{% if selected_batch_id %}?batch_id={{ selected_batch_id }}{% endif %}" class="sp-filter-pill">
+                <i class="bi bi-graph-up-arrow"></i> My Performance Report
+            </a>
+        </div>
+    </div>
+
+    {% if messages %}
+        {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'info' }}{% endif %} alert-dismissible fade show py-2 px-3 small" role="alert">
+                {{ message }}
+                <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+            </div>
+        {% endfor %}
+    {% endif %}
+
+    <!-- Summary KPI Strip -->
+    <div class="row g-3 mb-4">
+        <div class="col-6 col-xl-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Pending Exams</span>
+                    <span class="sp-kpi-value" style="color:var(--sp-amber)">{{ summary.pending_count }}</span>
+                    <span class="sp-kpi-sub">Ready to attempt now</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-amber-soft);color:var(--sp-amber)"><i class="bi bi-hourglass-split"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Completed Exams</span>
+                    <span class="sp-kpi-value text-success">{{ summary.completed_count }}</span>
+                    <span class="sp-kpi-sub">Out of {{ summary.total_allocated }} activated topic(s)</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-emerald-soft);color:var(--sp-emerald)"><i class="bi bi-check2-circle"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Total Marks Earned</span>
+                    <span class="sp-kpi-value" style="color:var(--sp-sky)">{{ summary.total_marks_obtained }}</span>
+                    <span class="sp-kpi-sub">Out of {{ summary.total_possible_marks }} possible</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-sky-soft);color:var(--sp-sky)"><i class="bi bi-trophy-fill"></i></span>
+            </div>
+        </div>
+        <div class="col-6 col-xl-3">
+            <div class="sp-kpi-card">
+                <div>
+                    <span class="sp-kpi-label">Overall Exam Percentage</span>
+                    <span class="sp-kpi-value">{{ summary.overall_percentage }}%</span>
+                    <span class="sp-badge sp-badge-emerald mt-1">{{ summary.tier_label }}</span>
+                </div>
+                <span class="sp-kpi-icon" style="background:var(--sp-primary-soft);color:var(--sp-primary)"><i class="bi bi-pie-chart-fill"></i></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter Controls + Exam Cards -->
+    <section class="sp-card mb-4">
+        <div class="sp-card-header">
+            <div class="sp-filter-bar">
+                <a href="?status=pending{% if selected_batch_id %}&batch_id={{ selected_batch_id }}{% endif %}" class="sp-filter-pill {% if status_filter == 'pending' %}active{% endif %}">
+                    <i class="bi bi-hourglass-split"></i> Pending <span class="pill-count">{{ summary.pending_count }}</span>
+                </a>
+                <a href="?status=completed{% if selected_batch_id %}&batch_id={{ selected_batch_id }}{% endif %}" class="sp-filter-pill {% if status_filter == 'completed' %}active{% endif %}">
+                    <i class="bi bi-check-circle-fill"></i> Completed <span class="pill-count">{{ summary.completed_count }}</span>
+                </a>
+                <a href="?status=all{% if selected_batch_id %}&batch_id={{ selected_batch_id }}{% endif %}" class="sp-filter-pill {% if status_filter == 'all' %}active{% endif %}">
+                    <i class="bi bi-collection"></i> All <span class="pill-count">{{ summary.total_allocated }}</span>
+                </a>
+            </div>
+            <form method="get" action="{% url 'student_examination' %}" class="d-flex align-items-center gap-2">
+                <input type="hidden" name="status" value="{{ status_filter }}">
+                <select name="batch_id" class="sp-select" style="min-width:210px" onchange="this.form.submit()">
+                    <option value="">All My Batches</option>
+                    {% for b in enrolled_batches %}
+                        <option value="{{ b.batch_id }}" {% if selected_batch_id == b.batch_id|stringformat:'s' %}selected{% endif %}>{{ b.batch_title }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+        </div>
+
+        {% if displayed_rows %}
+            <div class="row g-3">
+                {% for row in displayed_rows %}
+                    <div class="col-md-6">
+                        <div class="sp-exam-card {% if row.is_completed %}is-completed{% else %}is-pending{% endif %}">
+                            <div>
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                    <div class="d-flex gap-1 flex-wrap">
+                                        <span class="sp-badge sp-badge-indigo">{{ row.subcourse.name }}</span>
+                                        {% if row.batch_subcourse.is_completed %}
+                                            <span class="sp-badge sp-badge-emerald">Subcourse Completed</span>
+                                        {% endif %}
+                                    </div>
+                                    {% if row.is_completed %}
+                                        <span class="sp-badge sp-badge-emerald"><i class="bi bi-check-circle-fill"></i> Completed</span>
+                                    {% else %}
+                                        <span class="sp-badge sp-badge-amber"><i class="bi bi-hourglass-split"></i> Pending</span>
+                                    {% endif %}
+                                </div>
+                                <h5 class="fw-bold mb-1" style="font-size:1.02rem">{{ row.topic.title }}</h5>
+                                <p class="small text-secondary mb-2">Batch: <strong class="text-dark">{{ row.batch.batch_title }}</strong> &bull; 15 MCQs &bull; 15 Marks</p>
+
+                                {% if row.is_completed %}
+                                    <div class="d-flex justify-content-between small fw-semibold mb-1">
+                                        <span class="text-secondary">Score: {{ row.marks_obtained }} / {{ row.total_questions }} ({{ row.correct_answers }} &#10003; / {{ row.incorrect_answers }} &#10007;)</span>
+                                        <span class="text-success">{{ row.percentage }}%</span>
+                                    </div>
+                                    <div class="sp-progress-track mb-3">
+                                        <div class="sp-progress-fill is-done" style="width:{{ row.percentage }}%"></div>
+                                    </div>
+                                {% endif %}
+                            </div>
+
+                            <div class="d-flex justify-content-between align-items-center gap-2 mt-2">
+                                <span class="text-secondary" style="font-size:.75rem">Activated {{ row.activation.activated_at|date:"M d, Y" }}</span>
+                                {% if row.is_completed %}
+                                    <a href="{% url 'student_take_exam' row.activation.activation_id %}" class="sp-btn-soft">
+                                        <i class="bi bi-eye-fill"></i> View Result &amp; Answers
+                                    </a>
+                                {% else %}
+                                    <a href="{% url 'student_take_exam' row.activation.activation_id %}" class="sp-btn-primary">
+                                        <i class="bi bi-play-circle-fill"></i> Start 15-MCQ Exam
+                                    </a>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="text-center py-5">
+                {% if status_filter == 'pending' %}
+                    <i class="bi bi-check2-circle fs-1 text-success d-block mb-2"></i>
+                    <h5 class="fw-bold">No Pending Examinations</h5>
+                    <p class="small text-secondary mb-3">You have completed all currently activated topics, or your trainer hasn't activated new topics yet.</p>
+                    {% if summary.completed_count > 0 %}
+                        <a href="?status=completed{% if selected_batch_id %}&batch_id={{ selected_batch_id }}{% endif %}" class="sp-btn-soft">
+                            View Completed Examinations ({{ summary.completed_count }})
+                        </a>
+                    {% endif %}
+                {% else %}
+                    <i class="bi bi-journal-text fs-1 text-secondary d-block mb-2"></i>
+                    <h5 class="fw-bold">No Examinations Found</h5>
+                    <p class="small text-secondary mb-0">Examinations appear here automatically once your trainer activates topics for your batch.</p>
+                {% endif %}
+            </div>
+        {% endif %}
+    </section>
+
+    <!-- Batch Subcourses & Completion Status -->
+    {% if batch_curricula %}
+        <section class="sp-card">
+            <div class="sp-card-header">
+                <h2 class="sp-card-title"><i class="bi bi-layers-fill text-info"></i> Subcourse Completion Status Across Your Batches</h2>
+            </div>
+            <div class="row g-3">
+                {% for bc in batch_curricula %}
+                    <div class="col-lg-6">
+                        <div class="sp-rail-item h-100">
+                            <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+                                <strong class="small">{{ bc.batch.batch_title }}</strong>
+                                <span class="sp-badge sp-badge-sky">{{ bc.progress.completed_subcourses_count }}/{{ bc.progress.total_subcourses }} Subcourses Done</span>
+                            </div>
+                            <div class="d-flex flex-wrap gap-2">
+                                {% for sc in bc.progress.subcourse_items %}
+                                    {% if sc.is_completed %}
+                                        <span class="sp-badge sp-badge-emerald"><i class="bi bi-check-circle-fill"></i> {{ sc.subcourse.name }} — Completed</span>
+                                    {% else %}
+                                        <span class="sp-badge sp-badge-slate">{{ sc.subcourse.name }} ({{ sc.activated_count }}/{{ sc.total_topics }} topics)</span>
+                                    {% endif %}
+                                {% endfor %}
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </section>
+    {% endif %}
+</main>
+{% endblock %}

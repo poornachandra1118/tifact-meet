@@ -1,0 +1,118 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}{{ branch.branch_name|default:"Branch" }} | Branch Manager Panel{% endblock %}</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261219g" />
+</head>
+<body class="trainer-topnav-body">
+
+    <!-- ── Sticky Top Navigation Bar (Desktop Full Nav | Mobile Slim Header) ── -->
+    <header class="tr-topbar">
+        <div class="tr-topbar-inner">
+            <a href="{% url 'branch_dashboard' %}" class="tr-brand">
+                <span class="tr-brand-logo">
+                    {% if institute_brand.logo_url %}
+                        <img src="{{ institute_brand.logo_url }}" alt="{{ institute_brand.name }} Logo">
+                    {% else %}
+                        <i class="bi bi-diagram-3-fill"></i>
+                    {% endif %}
+                </span>
+                <span>
+                    <span class="tr-brand-name text-gradient" title="{{ branch.branch_name }}">{{ branch.branch_name|default:"Branch Panel" }}</span>
+                    <span class="tr-brand-sub" style="color:#fcd34d;background:rgba(245,158,11,.2);border-color:rgba(251,191,36,.35)">{{ branch.branch_code|default:"BR" }} &bull; Branch Panel</span>
+                </span>
+            </a>
+
+            <!-- Desktop Top Navigation Tabs (7 Branch Links) -->
+            <nav class="tr-top-nav tr-top-nav-compact" aria-label="Branch navigation">
+                <a href="{% url 'branch_dashboard' %}" class="tr-top-nav-link {% if active_nav == 'dashboard' or not active_nav %}active{% endif %}">
+                    <i class="bi bi-grid-fill"></i> Dashboard
+                </a>
+                <a href="{% url 'branch_students' %}" class="tr-top-nav-link {% if active_nav == 'students' %}active{% endif %}">
+                    <i class="bi bi-mortarboard-fill"></i> Students
+                </a>
+                <a href="{% url 'branch_trainers' %}" class="tr-top-nav-link {% if active_nav == 'trainers' %}active{% endif %}">
+                    <i class="bi bi-easel2-fill"></i> Trainers
+                </a>
+                <a href="{% url 'branch_batches' %}" class="tr-top-nav-link {% if active_nav == 'batches' %}active{% endif %}">
+                    <i class="bi bi-collection-fill"></i> Batches
+                </a>
+                <a href="{% url 'branch_attendance' %}" class="tr-top-nav-link {% if active_nav == 'attendance' %}active{% endif %}">
+                    <i class="bi bi-clipboard-check-fill"></i> Attendance
+                </a>
+                <a href="{% url 'branch_training_records' %}" class="tr-top-nav-link {% if active_nav == 'training_records' %}active{% endif %}">
+                    <i class="bi bi-journal-check"></i> Records
+                </a>
+                <a href="{% url 'branch_ai_assistant' %}" class="tr-top-nav-link {% if active_nav == 'ai_assistant' %}active{% endif %}">
+                    <i class="bi bi-stars"></i> AI
+                </a>
+            </nav>
+
+            <!-- Branch Manager Chip + Logout -->
+            <div class="tr-user-area">
+                <div class="tr-user-chip" title="{{ branch_manager.full_name }} — {{ branch.branch_name }} ({{ institute_brand.name|default:'Institute' }})">
+                    <span class="tr-avatar" style="background:linear-gradient(135deg,#f59e0b,#d97706)">{{ branch_manager.full_name|default:"BM"|slice:":2"|upper }}</span>
+                    <span class="tr-user-meta">
+                        <span class="tr-user-name">{{ branch_manager.full_name }}</span>
+                        <span class="tr-user-meta-sub" style="color:#fcd34d">{{ institute_brand.name|default:"Branch Manager" }}</span>
+                    </span>
+                </div>
+                <a href="{% url 'branch_logout' %}" class="tr-logout-btn" title="Logout" data-confirm-logout="true" data-logout-panel="Branch Panel">
+                    <i class="bi bi-box-arrow-right"></i>
+                    <span class="logout-label">Logout</span>
+                </a>
+            </div>
+        </div>
+    </header>
+
+    {% block main %}{% endblock %}
+
+    <!-- ── Mobile Bottom-Center Concentric Half-Circle Radial Menu (7 Branch Tabs) ── -->
+    <div id="brRadialBackdrop" class="tr-radial-backdrop" aria-hidden="true"></div>
+    <nav id="brRadialDock" class="tr-radial-dock tr-radial-dock-branch" aria-label="Mobile branch navigation">
+        <div class="tr-radial-arc-halo" aria-hidden="true"></div>
+        <a href="{% url 'branch_dashboard' %}" class="tr-radial-item {% if active_nav == 'dashboard' or not active_nav %}active{% endif %}" data-slot="1" title="Dashboard"><i class="bi bi-grid-fill"></i><span>Home</span></a>
+        <a href="{% url 'branch_students' %}" class="tr-radial-item {% if active_nav == 'students' %}active{% endif %}" data-slot="2" title="Students"><i class="bi bi-mortarboard-fill"></i><span>Students</span></a>
+        <a href="{% url 'branch_trainers' %}" class="tr-radial-item {% if active_nav == 'trainers' %}active{% endif %}" data-slot="3" title="Trainers"><i class="bi bi-easel2-fill"></i><span>Trainers</span></a>
+        <a href="{% url 'branch_batches' %}" class="tr-radial-item {% if active_nav == 'batches' %}active{% endif %}" data-slot="4" title="Batches &amp; Allocation"><i class="bi bi-collection-fill"></i><span>Batches</span></a>
+        <a href="{% url 'branch_attendance' %}" class="tr-radial-item {% if active_nav == 'attendance' %}active{% endif %}" data-slot="5" title="Attendance"><i class="bi bi-clipboard-check-fill"></i><span>Attend</span></a>
+        <a href="{% url 'branch_training_records' %}" class="tr-radial-item {% if active_nav == 'training_records' %}active{% endif %}" data-slot="6" title="Training Records"><i class="bi bi-journal-check"></i><span>Records</span></a>
+        <a href="{% url 'branch_ai_assistant' %}" class="tr-radial-item {% if active_nav == 'ai_assistant' %}active{% endif %}" data-slot="7" title="AI Assistance"><i class="bi bi-stars"></i><span>AI</span></a>
+        <button id="brRadialFab" type="button" class="tr-radial-fab" aria-expanded="false" aria-label="Open mobile menu">
+            <i class="bi bi-grid-fill fab-icon"></i>
+            <span class="fab-text">Menu</span>
+        </button>
+    </nav>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <script src="{% static 'js/app.js' %}?v=20261206d"></script>
+    <script src="{% static 'js/logout-confirm.js' %}?v=20261219a"></script>
+    <script>
+    (function () {
+        var dock = document.getElementById('brRadialDock');
+        var fab = document.getElementById('brRadialFab');
+        var backdrop = document.getElementById('brRadialBackdrop');
+        if (!dock || !fab) return;
+        var iconEl = fab.querySelector('.fab-icon');
+        var textEl = fab.querySelector('.fab-text');
+        function setOpen(open) {
+            dock.classList.toggle('is-open', open);
+            if (backdrop) backdrop.classList.toggle('is-open', open);
+            fab.setAttribute('aria-expanded', open ? 'true' : 'false');
+            if (iconEl) iconEl.className = open ? 'bi bi-x-lg fab-icon' : 'bi bi-grid-fill fab-icon';
+            if (textEl) textEl.textContent = open ? 'Close' : 'Menu';
+        }
+        fab.addEventListener('click', function () { setOpen(!dock.classList.contains('is-open')); });
+        if (backdrop) backdrop.addEventListener('click', function () { setOpen(false); });
+        document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && dock.classList.contains('is-open')) setOpen(false); });
+    })();
+    </script>
+    {% block extra_js %}{% endblock %}
+</body>
+</html>

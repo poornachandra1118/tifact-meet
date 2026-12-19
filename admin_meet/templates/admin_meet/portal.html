@@ -1,0 +1,387 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Academy LMS | Live Classroom & Subscription Plans</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css" rel="stylesheet">
+    <link rel="stylesheet" href="{% static 'css/style.css' %}?v=20261219a" />
+</head>
+
+<body class="py-4">
+    <div class="container" style="max-width: 1160px;">
+        <!-- Top Bar -->
+        <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+            <span class="badge bg-primary bg-opacity-25 text-primary border border-primary border-opacity-25 px-3 py-2">
+                <i class="bi bi-broadcast me-1"></i> Tifact Meet — Academy Live Classroom Platform
+            </span>
+            <div class="d-flex align-items-center gap-2">
+                <a href="#subscription-plans" class="btn btn-sm btn-primary">
+                    <i class="bi bi-stars me-1"></i>View Subscription Plans
+                </a>
+                {% if superadmin %}
+                <a href="{% url 'superadmin_dashboard' %}" class="btn btn-sm btn-outline-warning">
+                    <i class="bi bi-shield-fill-check me-1"></i>Super Admin Panel
+                </a>
+                {% else %}
+                <a href="{% url 'superadmin_login' %}" class="btn btn-sm btn-secondary">
+                    <i class="bi bi-shield-lock me-1"></i>Super Admin
+                </a>
+                {% endif %}
+            </div>
+        </div>
+
+        {% if messages %}
+        {% for message in messages %}
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags|default:'success' }}{% endif %} alert-dismissible fade show py-3 px-4 mb-4"
+            role="alert">
+            <i class="bi bi-check-circle-fill me-2"></i>{{ message }}
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+        {% endfor %}
+        {% endif %}
+
+        <!-- Hero -->
+        <div class="text-center mb-5">
+            <h1 class="display-5 fw-bold text-gradient mb-2">Tifact Meet — Academy LMS</h1>
+            <p class="text-secondary mb-0">Complete live online classroom &amp; batch management suite for academies and
+                training institutes.</p>
+        </div>
+
+        <!-- Role Login Portals -->
+        <div class="row g-4 mb-5">
+            <!-- Institute Admin Portal -->
+            <div class="col-md-6 col-xl-3">
+                <div class="glass-card h-100 d-flex flex-column justify-content-between p-4">
+                    <div>
+                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+                            style="width:54px;height:54px;background:rgba(139,92,246,.15);border:1px solid rgba(139,92,246,.35);">
+                            <i class="bi bi-building-gear fs-3" style="color:#a78bfa"></i>
+                        </div>
+                        <h4 class="fw-bold text-white mb-2">Institute Admin</h4>
+                        <p class="text-secondary small mb-4">
+                            Create batches for trainers, allocate students, monitor session durations, approximate batch
+                            end dates, and maintain attendance.
+                        </p>
+                    </div>
+                    {% if admin_profile %}
+                    <div class="d-flex flex-column gap-2">
+                        <div class="small text-success"><i class="bi bi-check-circle-fill me-1"></i>Signed in as
+                            <strong>{{ admin_profile.admin_fullname }}</strong>
+                        </div>
+                        <a href="{% url 'admin_panel_dashboard' %}" class="btn btn-primary w-100">
+                            <i class="bi bi-speedometer2 me-2"></i>Open Admin Panel
+                        </a>
+                    </div>
+                    {% else %}
+                    <a href="{% url 'admin_panel_login' %}" class="btn btn-primary w-100">
+                        <i class="bi bi-box-arrow-in-right me-2"></i>Admin Login
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Branch Manager Portal -->
+            <div class="col-md-6 col-xl-3">
+                <div class="glass-card h-100 d-flex flex-column justify-content-between p-4">
+                    <div>
+                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+                            style="width:54px;height:54px;background:rgba(245,158,11,.15);border:1px solid rgba(245,158,11,.35);">
+                            <i class="bi bi-diagram-3-fill fs-3 text-warning"></i>
+                        </div>
+                        <h4 class="fw-bold text-white mb-2">Branch Manager</h4>
+                        <p class="text-secondary small mb-4">
+                            Manage your assigned branch's students, trainers, batch allocations, schedules, and
+                            attendance records.
+                        </p>
+                    </div>
+                    {% if branch_manager %}
+                    <div class="d-flex flex-column gap-2">
+                        <div class="small text-success"><i class="bi bi-check-circle-fill me-1"></i>Signed in as
+                            <strong>{{ branch_manager.full_name }}</strong></div>
+                        <a href="{% url 'branch_dashboard' %}" class="btn btn-warning text-dark fw-semibold w-100">
+                            <i class="bi bi-speedometer2 me-2"></i>Open Branch Panel
+                        </a>
+                    </div>
+                    {% else %}
+                    <a href="{% url 'branch_login' %}" class="btn btn-outline-warning w-100">
+                        <i class="bi bi-box-arrow-in-right me-2"></i>Branch Manager Login
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Trainer Portal -->
+            <div class="col-md-6 col-xl-3">
+                <div class="glass-card h-100 d-flex flex-column justify-content-between p-4">
+                    <div>
+                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+                            style="width:54px;height:54px;background:rgba(37,99,235,.15);border:1px solid rgba(37,99,235,.35);">
+                            <i class="bi bi-easel2-fill fs-3 text-primary"></i>
+                        </div>
+                        <h4 class="fw-bold text-white mb-2">Trainer Portal</h4>
+                        <p class="text-secondary small mb-4">
+                            Access allocated batches, go live within your scheduled batch window, admit students one by
+                            one, share screen, and grade work.
+                        </p>
+                    </div>
+                    {% if trainer %}
+                    <div class="d-flex flex-column gap-2">
+                        <div class="small text-success"><i class="bi bi-check-circle-fill me-1"></i>Signed in as
+                            <strong>{{ trainer.trainer_full_name }}</strong>
+                        </div>
+                        <a href="{% url 'trainer_dashboard' %}" class="btn btn-primary w-100">
+                            <i class="bi bi-speedometer2 me-2"></i>Open Trainer Dashboard
+                        </a>
+                    </div>
+                    {% else %}
+                    <a href="{% url 'trainer_login' %}" class="btn btn-secondary w-100">
+                        <i class="bi bi-box-arrow-in-right me-2"></i>Trainer Login
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+
+            <!-- Student Portal -->
+            <div class="col-md-6 col-xl-3">
+                <div class="glass-card h-100 d-flex flex-column justify-content-between p-4">
+                    <div>
+                        <div class="d-inline-flex align-items-center justify-content-center rounded-circle mb-3"
+                            style="width:54px;height:54px;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.35);">
+                            <i class="bi bi-mortarboard-fill fs-3 text-success"></i>
+                        </div>
+                        <h4 class="fw-bold text-white mb-2">Student Portal</h4>
+                        <p class="text-secondary small mb-4">
+                            View enrolled batches, join live classes, watch shared screens, unmute to interact, chat in
+                            real time, and submit assignments.
+                        </p>
+                    </div>
+                    {% if student %}
+                    <div class="d-flex flex-column gap-2">
+                        <div class="small text-success"><i class="bi bi-check-circle-fill me-1"></i>Signed in as
+                            <strong>{{ student.student_fullname }}</strong>
+                        </div>
+                        <a href="{% url 'student_dashboard' %}" class="btn btn-primary w-100">
+                            <i class="bi bi-speedometer2 me-2"></i>Open Student Dashboard
+                        </a>
+                    </div>
+                    {% else %}
+                    <a href="{% url 'student_login' %}" class="btn btn-secondary w-100">
+                        <i class="bi bi-box-arrow-in-right me-2"></i>Student Login
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+
+        <!-- Subscription Plans Section -->
+        <section id="subscription-plans" class="pt-3 pb-5">
+            <div class="text-center mb-4">
+                <span
+                    class="badge bg-warning bg-opacity-25 text-warning border border-warning border-opacity-25 px-3 py-2 mb-2">
+                    <i class="bi bi-gem me-1"></i> Institute Subscription Plans
+                </span>
+                <h2 class="fw-bold text-white mb-2">Subscribe to Launch Your Academy Portal</h2>
+                <p class="text-secondary small mb-3">Choose a plan below, submit your institute details, and our Super
+                    Admin will activate your Admin account with login credentials.</p>
+                <button type="button" class="btn btn-sm btn-outline-warning" data-bs-toggle="modal"
+                    data-bs-target="#portalReactivateModal">
+                    <i class="bi bi-arrow-clockwise me-1"></i>Existing Subscription Deactivated? Raise Reactivation
+                    Request
+                </button>
+            </div>
+
+            <div class="row g-4">
+                {% for plan in plans %}
+                <div class="col-md-6 col-xl-3">
+                    <div class="glass-card h-100 d-flex flex-column justify-content-between p-4 position-relative" {% if plan.accent_theme == 'success' %}style="border: 2px solid rgba(16,185,129,0.75); box-shadow: 0 0 28px rgba(16,185,129,0.22); background: rgba(16,185,129,0.06);"{% elif plan.accent_theme == 'primary' %}style="border-color: rgba(37,99,235,0.65); box-shadow: 0 0 28px rgba(37,99,235,0.22);"{% elif plan.accent_theme == 'purple' %}style="border-color: rgba(139,92,246,0.5);"{% endif %}>
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-2 gap-1 flex-wrap">
+                                {% if plan.accent_theme == 'success' %}
+                                <span class="badge bg-success">{% if plan.badge_icon %}<i class="bi {{ plan.badge_icon }} me-1"></i>{% endif %}{{ plan.badge_text }}</span>
+                                <span class="text-success small fw-semibold">{{ plan.duration_label }}</span>
+                                {% elif plan.accent_theme == 'primary' %}
+                                <span class="badge bg-primary">{% if plan.badge_icon %}<i class="bi {{ plan.badge_icon }} me-1"></i>{% endif %}{{ plan.badge_text }}</span>
+                                <span class="text-info small">{{ plan.duration_label }}</span>
+                                {% elif plan.accent_theme == 'purple' %}
+                                <span class="badge" style="background:rgba(139,92,246,.35);color:#e9d5ff">{% if plan.badge_icon %}<i class="bi {{ plan.badge_icon }} me-1"></i>{% endif %}{{ plan.badge_text }}</span>
+                                <span class="text-secondary small">{{ plan.duration_label }}</span>
+                                {% else %}
+                                <span class="badge bg-secondary">{% if plan.badge_icon %}<i class="bi {{ plan.badge_icon }} me-1"></i>{% endif %}{{ plan.badge_text }}</span>
+                                <span class="text-secondary small">{{ plan.duration_label }}</span>
+                                {% endif %}
+                            </div>
+                            <h4 class="fw-bold text-white mb-1">{{ plan.title }}</h4>
+                            <div class="my-3">
+                                <span class="display-6 fw-bold {% if plan.accent_theme == 'success' %}text-success{% else %}text-gradient{% endif %}">{{ plan.formatted_price }}</span>
+                                <span class="text-secondary small">{{ plan.billing_period_label }}</span>
+                            </div>
+                            <ul class="list-unstyled text-secondary small mb-4 d-flex flex-column gap-2">
+                                {% for feature in plan.features %}
+                                <li><i class="bi bi-check-circle-fill text-success me-2"></i>{{ feature }}</li>
+                                {% endfor %}
+                            </ul>
+                        </div>
+                        <button type="button" class="btn {% if plan.accent_theme == 'success' %}btn-success fw-semibold{% elif plan.accent_theme == 'primary' %}btn-primary{% else %}btn-secondary{% endif %} w-100 open-subscribe-btn" data-plan="{{ plan.code }}" data-plan-label="{{ plan.modal_label }}">
+                            <i class="bi {{ plan.button_icon }} me-2"></i>{{ plan.button_text }}
+                        </button>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-12">
+                    <div class="glass-card text-center py-4 text-secondary">No active subscription plans available right now.</div>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+    </div>
+
+    <!-- Subscription Request Modal -->
+    <div class="modal fade" id="subscriptionModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered modal-lg">
+            <div class="modal-content p-0 border-0">
+                <div class="modal-header border-secondary p-4">
+                    <div>
+                        <h5 class="modal-title fw-bold text-white mb-0">
+                            <i class="bi bi-gem text-warning me-2"></i>Request Institute Subscription
+                        </h5>
+                        <small id="modal-plan-subtitle" class="text-info">Select your subscription plan and fill in your
+                            details</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'submit_subscription' %}">
+                    {% csrf_token %}
+                    <div class="modal-body p-4">
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Subscriber Name *</label>
+                                <input type="text" name="subscriber_name" class="form-control"
+                                    placeholder="e.g. Rajesh Academy / Full Name" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Mobile Number *</label>
+                                <input type="text" name="mobile" class="form-control" placeholder="e.g. 9876543210"
+                                    required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Email Address *</label>
+                                <input type="email" name="email" class="form-control"
+                                    placeholder="e.g. admin@yourinstitute.com" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Location *</label>
+                                <input type="text" name="location" class="form-control"
+                                    placeholder="e.g. Hyderabad, Telangana" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Purpose *</label>
+                                <input type="text" name="purpose" class="form-control"
+                                    placeholder="e.g. Software Training Institute / Coaching" required>
+                            </div>
+                            <div class="col-md-6">
+                                <label class="form-label text-secondary small">Subscription Type *</label>
+                                <select id="subscription-type-select" name="subscription_type" class="form-select" required>
+                                    {% for plan in plans %}
+                                    <option value="{{ plan.code }}">{{ plan.select_option_label }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label text-secondary small">Message</label>
+                                <textarea name="message" class="form-control" rows="3"
+                                    placeholder="Tell us about your academy, expected trainers/students, or any questions..."></textarea>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary p-4">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-send-fill me-2"></i>Submit Subscription Request
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Activate Existing Subscription Plan Modal -->
+    <div class="modal fade" id="portalReactivateModal" tabindex="-1">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content p-0 border-0">
+                <div class="modal-header border-secondary p-4">
+                    <div>
+                        <h5 class="modal-title fw-bold text-white mb-0">
+                            <i class="bi bi-arrow-clockwise text-warning me-2"></i>Activate Existing Subscription Plan
+                        </h5>
+                        <small class="text-secondary">Raise a reactivation request for your deactivated Institute Admin
+                            account</small>
+                    </div>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+                </div>
+                <form method="post" action="{% url 'admin_request_reactivation' %}">
+                    {% csrf_token %}
+                    <input type="hidden" name="next" value="portal_home">
+                    <div class="modal-body p-4">
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Existing Admin Username or Email *</label>
+                            <input type="text" name="identifier" class="form-control"
+                                placeholder="Enter your existing admin username or email" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Subscription Plan to Activate *</label>
+                            <select name="requested_plan" class="form-select" required>
+                                {% for plan in paid_plans %}
+                                <option value="{{ plan.code }}">{{ plan.select_option_label }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label text-secondary small">Mobile Number</label>
+                            <input type="text" name="mobile" class="form-control" placeholder="e.g. 9876543210">
+                        </div>
+                        <div class="mb-0">
+                            <label class="form-label text-secondary small">Message / Payment Reference
+                                (Optional)</label>
+                            <textarea name="message" class="form-control" rows="2"
+                                placeholder="Share renewal note or payment details for Super Admin..."></textarea>
+                        </div>
+                    </div>
+                    <div class="modal-footer border-secondary p-4">
+                        <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Cancel</button>
+                        <button type="submit" class="btn btn-warning btn-sm fw-semibold text-dark">
+                            <i class="bi bi-send-check-fill me-1"></i>Send Reactivation Request
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{% static 'js/app.js' %}?v=20261206d"></script>
+    <script>
+        document.addEventListener('DOMContentLoaded', function () {
+            var modalEl = document.getElementById('subscriptionModal');
+            var planSelect = document.getElementById('subscription-type-select');
+            var subtitleEl = document.getElementById('modal-plan-subtitle');
+
+            document.querySelectorAll('.open-subscribe-btn').forEach(function (btn) {
+                btn.addEventListener('click', function () {
+                    var plan = btn.getAttribute('data-plan') || 'monthly';
+                    var label = btn.getAttribute('data-plan-label') || '';
+                    if (planSelect) planSelect.value = plan;
+                    if (subtitleEl && label) subtitleEl.textContent = 'Selected: ' + label;
+                    if (modalEl && window.bootstrap) {
+                        new bootstrap.Modal(modalEl).show();
+                    }
+                });
+            });
+        });
+    </script>
+</body>
+
+</html>
