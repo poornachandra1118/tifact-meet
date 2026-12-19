@@ -23,9 +23,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = 'django-insecure-@4(*vzl8ii=jh^g59a6u0g9h8b9vvjb9#e9v&iwdyy9%zbypw0'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = False
 
 ALLOWED_HOSTS = ['*']
+
+CSRF_TRUSTED_ORIGINS=['*']
 
 
 def _detect_local_ips():
@@ -168,6 +170,9 @@ STATIC_URL = 'static/'
 STATICFILES_DIRS=[
     BASE_DIR/'static_files'
 ]
+
+STATIC_ROOT=BASE_DIR/'staticfiles'
+
 import os
 
 MEDIA_URL = '/media/'
